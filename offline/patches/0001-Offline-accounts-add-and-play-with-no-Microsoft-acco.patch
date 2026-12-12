@@ -1,7 +1,7 @@
-From 218734ccb4e823268868dc0f6db2d99020e3f7f9 Mon Sep 17 00:00:00 2001
+From 3c003de4e251a218075de4898131eeab6f76d529 Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
-Subject: [PATCH] Offline accounts: add and play with no Microsoft account
+Subject: [PATCH 1/9] Offline accounts: add and play with no Microsoft account
 
 ---
  docs/launcher-commands.md              |  35 +++-
@@ -34,7 +34,7 @@ Subject: [PATCH] Offline accounts: add and play with no Microsoft account
  create mode 100644 launcher/src/skins/tests.rs
 
 diff --git a/docs/launcher-commands.md b/docs/launcher-commands.md
-index 116d641b96..1775f220a3 100644
+index b0d40bb213cd..043312d457a7 100644
 --- a/docs/launcher-commands.md
 +++ b/docs/launcher-commands.md
 @@ -230,14 +230,45 @@ MCP: `account_sign_out`, needs `confirm: true`.
@@ -86,7 +86,7 @@ index 116d641b96..1775f220a3 100644
  
  Show the launcher's settings, or set one (the Settings page): selected-version TAG (use this version for the selected Horizon instance), game-architecture auto|x64|arm64, minecraft-dir PATH, server-dir PATH ("default" resets a folder), install-new-versions on|off, prune-old-versions on|off (delete old versions after an install, keeping the ones instances use and the newest few), keep-versions N (how many of the newest to keep; "default" is 2), opening-animation on|off, proxy http://host:port|socks5://host:port ("default" removes it), while-playing stay|minimize|hide (what the window does while the game runs), language system|en|fr|ru|de|zh|es|uk|pl (the window's language; system follows the computer's), accent violet|blue|teal|green|amber|red|pink|#rrggbb|DEGREES (a named accent, any colour, or any hue), background PATH (a picture behind Home; "default" shows Horizon's landscape), cache-limit-gib N (managed cache limit in GiB: 10, 25 (default), 50, 100; 0 disables automatic cleanup).
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index b4172bf099..b1569ba486 100644
+index 78434b6f3330..0c3f20518f75 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
 @@ -6,8 +6,6 @@
@@ -107,7 +107,7 @@ index b4172bf099..b1569ba486 100644
  /// What every Play says while no account in the launcher owns the game.
  pub const NEEDS_OWNER: &str =
      "Sign in with a Microsoft account that owns Minecraft: Java Edition to play";
-@@ -1744,11 +1742,27 @@ pub struct Accounts {
+@@ -2065,11 +2063,27 @@ pub struct Accounts {
      pub accounts: Vec<Account>,
      /// The UUID of the account the game starts with; none: the first one.
      pub selected: Option<String>,
@@ -140,7 +140,7 @@ index b4172bf099..b1569ba486 100644
  }
  
  /// The secrets an account keeps in `store`, if it still has them there.
-@@ -1760,6 +1774,12 @@ fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
+@@ -2081,6 +2095,12 @@ fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
          .and_then(|s| serde_json::from_str(&s).ok())
  }
  
@@ -153,7 +153,7 @@ index b4172bf099..b1569ba486 100644
  impl Accounts {
      pub(crate) fn path() -> PathBuf {
          crate::backend::data_dir().join("accounts.json")
-@@ -1789,16 +1809,6 @@ impl Accounts {
+@@ -2110,16 +2130,6 @@ impl Accounts {
              let _ = std::fs::remove_file(&tmp);
              return Err(e.to_string());
          }
@@ -170,7 +170,7 @@ index b4172bf099..b1569ba486 100644
          Ok(())
      }
      /// Saves what a launch renewed (names, skins) into `accounts.json` as it is now, under the
-@@ -1865,7 +1875,6 @@ impl Accounts {
+@@ -2186,7 +2196,6 @@ impl Accounts {
          Ok(())
      }
      /// Whether an account here owned the game at its last check (the keychain's answer, no
@@ -178,7 +178,7 @@ index b4172bf099..b1569ba486 100644
      pub fn has_owner(&self, store: &dyn SecretStore) -> bool {
          // The selected account first: it owning the game ends the search after one account's
          // item — every account's item read can ask for the keychain (macOS, #4912).
-@@ -1875,15 +1884,97 @@ impl Accounts {
+@@ -2196,15 +2205,97 @@ impl Accounts {
              .any(|a| secrets_in(store, &a.uuid).is_some_and(|s| s.owns))
      }
  
@@ -281,7 +281,7 @@ index b4172bf099..b1569ba486 100644
      /// A renewed profile (its name or skin changed) in place of the old one; who plays stays.
      fn update(&mut self, account: Account) {
          if let Some(a) = self.accounts.iter_mut().find(|a| a.uuid == account.uuid) {
-@@ -1891,7 +1982,6 @@ impl Accounts {
+@@ -2212,7 +2303,6 @@ impl Accounts {
          }
      }
  
@@ -289,7 +289,7 @@ index b4172bf099..b1569ba486 100644
      pub fn remove(&mut self, store: &dyn SecretStore, uuid: &str) -> Result<(), String> {
          let _operation = session::lock(store)?;
          store.delete(uuid)?;
-@@ -2056,33 +2146,6 @@ pub fn launch(
+@@ -2377,33 +2467,6 @@ pub fn launch(
      }
  }
  
@@ -323,7 +323,7 @@ index b4172bf099..b1569ba486 100644
  /// Write the session for the game, readable by this user only, in a fresh file it deletes
  /// when it reads it.
  pub fn write_session_file(
-@@ -2340,7 +2403,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
+@@ -2661,7 +2724,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
  /// plays changes for this launch only, so several games can play as several accounts at once
  /// (#4952). What the services renewed (tokens, names, skins) is still kept; which account
  /// `account select` picked is not touched.
@@ -332,7 +332,7 @@ index b4172bf099..b1569ba486 100644
      let mut accounts = Accounts::load();
      let pass = launch_as(
          &Endpoints::live(),
-@@ -2370,13 +2433,21 @@ fn launch_as(
+@@ -2691,13 +2754,21 @@ fn launch_as(
      client_id: Option<&str>,
      store: &dyn SecretStore,
      accounts: &mut Accounts,
@@ -360,10 +360,10 @@ index b4172bf099..b1569ba486 100644
  }
  
 diff --git a/launcher/src/account/tests.rs b/launcher/src/account/tests.rs
-index 14b0d21e0a..9c66eae202 100644
+index 7331bcf4b917..03f7e25401cd 100644
 --- a/launcher/src/account/tests.rs
 +++ b/launcher/src/account/tests.rs
-@@ -686,80 +686,48 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
+@@ -692,80 +692,48 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
      let pass = launch(&ep, Some("test-client"), &store, &mut accounts).unwrap();
      assert!(pass.session.is_none() && pass.offline.is_none());
      assert_eq!(m.lock().unwrap().log.len(), 2);
@@ -477,7 +477,7 @@ index 14b0d21e0a..9c66eae202 100644
  }
  
  #[test]
-@@ -1160,28 +1128,6 @@ fn client_id_is_configuration() {
+@@ -1171,28 +1139,6 @@ fn client_id_is_configuration() {
      std::env::remove_var("HORIZON_MSA_CLIENT_ID");
  }
  
@@ -506,7 +506,7 @@ index 14b0d21e0a..9c66eae202 100644
  #[test]
  fn the_java_edition_plays_as_an_owner_even_offline() {
      let (_, ep) = mock(|_| {});
-@@ -1207,6 +1153,30 @@ fn the_java_edition_plays_as_an_owner_even_offline() {
+@@ -1218,6 +1164,30 @@ fn the_java_edition_plays_as_an_owner_even_offline() {
      );
  }
  
@@ -537,7 +537,7 @@ index 14b0d21e0a..9c66eae202 100644
  /// A secrets file of the test's own, gone first.
  fn secrets_file(name: &str) -> PathBuf {
      let dir = std::env::temp_dir().join(format!("horizon-secrets-{name}-{}", std::process::id()));
-@@ -2333,6 +2303,104 @@ fn targeted_sign_in_preserves_the_selected_account() {
+@@ -2344,6 +2314,104 @@ fn targeted_sign_in_preserves_the_selected_account() {
      assert_eq!(kept(&store).minecraft_token, "renewed");
  }
  
@@ -642,7 +642,7 @@ index 14b0d21e0a..9c66eae202 100644
  #[test]
  fn cancelled_or_removed_targeted_sign_in_keeps_credentials_unchanged() {
      let store = MemoryStore::default();
-@@ -2437,15 +2505,31 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
+@@ -2448,15 +2516,31 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
          skin: None,
          cape: None,
      });
@@ -680,7 +680,7 @@ index 14b0d21e0a..9c66eae202 100644
      assert!(pass.session.is_none() && pass.offline.is_some());
      // An account that isn't in the launcher is refused, and changes nothing either.
      let gone = launch_as(
-@@ -2453,7 +2537,7 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
+@@ -2464,7 +2548,7 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
          Some("test-client"),
          &store,
          &mut accounts,
@@ -690,7 +690,7 @@ index 14b0d21e0a..9c66eae202 100644
      assert_eq!(gone.unwrap_err(), "That account isn't signed in.");
      assert_eq!(accounts.selected.as_deref(), Some(UUID));
 diff --git a/launcher/src/backend/developer_play.rs b/launcher/src/backend/developer_play.rs
-index 49ab9791fe..0ccd0e70f9 100644
+index 49ab9791febc..0ccd0e70f90e 100644
 --- a/launcher/src/backend/developer_play.rs
 +++ b/launcher/src/backend/developer_play.rs
 @@ -2,7 +2,7 @@
@@ -703,7 +703,7 @@ index 49ab9791fe..0ccd0e70f9 100644
          return Err(error);
      }
 diff --git a/launcher/src/blocks_chrome.rs b/launcher/src/blocks_chrome.rs
-index f95341a912..e404dc74cd 100644
+index 9a83dd1049b0..82754e7ee70a 100644
 --- a/launcher/src/blocks_chrome.rs
 +++ b/launcher/src/blocks_chrome.rs
 @@ -26,9 +26,13 @@ impl Launcher {
@@ -723,7 +723,7 @@ index f95341a912..e404dc74cd 100644
              Some(uuid) => (self.profile_heads)
                  .draw(Some(&uuid), 28., self.scale, &t)
 diff --git a/launcher/src/blocks_settings.rs b/launcher/src/blocks_settings.rs
-index 04a5f9319b..5b6ab9df27 100644
+index 6f367f0cae29..c639dc498e84 100644
 --- a/launcher/src/blocks_settings.rs
 +++ b/launcher/src/blocks_settings.rs
 @@ -195,6 +195,7 @@ impl Launcher {
@@ -742,7 +742,7 @@ index 04a5f9319b..5b6ab9df27 100644
                      .child(group("Updates", "reload"))
                      .child(index_row(n + 1, "Horizon", Some(plain(&horizon)), horizon_action, &t))
                      .child(index_row(
-@@ -634,7 +636,7 @@ impl Launcher {
+@@ -647,7 +649,7 @@ impl Launcher {
                  actions = actions.child(
                      button(format!("select-{i}"), "Play as", Kind::Secondary, &t).on_click(
                          cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -752,7 +752,7 @@ index 04a5f9319b..5b6ab9df27 100644
                          }),
                      ),
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index dc0afbaf37..3ac7c674d0 100644
+index d51ac918c099..6cb6fba19c59 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
 @@ -140,8 +140,35 @@ enum AccountCmd {
@@ -793,7 +793,7 @@ index dc0afbaf37..3ac7c674d0 100644
  }
  
  #[derive(Subcommand)]
-@@ -1542,23 +1569,26 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+@@ -1562,23 +1589,26 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                  after_exit(&instance, &vars);
                  return played;
              }
@@ -828,7 +828,7 @@ index dc0afbaf37..3ac7c674d0 100644
              instances::apply(&mut cmd, &instance)?;
              if let Some(code) = join {
                  backend::join_friend(&mut cmd, &code)?;
-@@ -1576,6 +1606,10 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+@@ -1596,6 +1626,10 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
              }
              cmd.args(arg);
              let started = std::time::Instant::now();
@@ -839,7 +839,7 @@ index dc0afbaf37..3ac7c674d0 100644
              let vars = instance.vars(cmd.get_program());
              cmd.envs(vars.iter().map(|(k, v)| (k, v)));
              horizon_launcher::jars::prepare_launch(
-@@ -1978,13 +2012,18 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2012,13 +2046,18 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                          "selected": accounts.selected.as_ref() == Some(&a.uuid),
                          "authentication": account::session::status(account::store(), &a.uuid),
                      })).collect::<Vec<_>>(),
@@ -861,7 +861,7 @@ index dc0afbaf37..3ac7c674d0 100644
                  );
              } else {
                  for a in &accounts.accounts {
-@@ -2001,11 +2040,19 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2035,11 +2074,19 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                      };
                      println!("{mark} {}  {}  {}{why}", a.name, a.uuid, status.label());
                  }
@@ -884,7 +884,7 @@ index dc0afbaf37..3ac7c674d0 100644
                      );
                  }
              }
-@@ -2084,10 +2131,94 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2118,10 +2165,94 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
              println!("Signed out {}.", a.name);
          }
          AccountCmd::Select { who } => {
@@ -983,7 +983,7 @@ index dc0afbaf37..3ac7c674d0 100644
      }
      Ok(())
 diff --git a/launcher/src/developer_play.rs b/launcher/src/developer_play.rs
-index f0f404f87e..2f971eddd9 100644
+index d0b6e051d7e3..11695ed00390 100644
 --- a/launcher/src/developer_play.rs
 +++ b/launcher/src/developer_play.rs
 @@ -26,7 +26,9 @@ impl Launcher {
@@ -1010,7 +1010,7 @@ index f0f404f87e..2f971eddd9 100644
              let pack = self.starting_pack.take();
              let instance = match (&pack, instance_id.as_deref()) {
 diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
-index f9b2544b88..65dedb7f4f 100644
+index 9234833bed90..314d58d42a9a 100644
 --- a/launcher/src/frame.rs
 +++ b/launcher/src/frame.rs
 @@ -6,6 +6,7 @@ use super::*;
@@ -1067,13 +1067,13 @@ index f9b2544b88..65dedb7f4f 100644
                          })),
                      id,
 diff --git a/launcher/src/home.rs b/launcher/src/home.rs
-index 0534232fcc..fa1d433f3a 100644
+index de7d3e6987a8..d9dade167031 100644
 --- a/launcher/src/home.rs
 +++ b/launcher/src/home.rs
-@@ -260,15 +260,7 @@ impl Launcher {
-                 Some(step) if self.starting_client.is_some() => step.to_owned(),
-                 _ => tr(if running { "Running" } else { "Play" }).to_string(),
-             }));
+@@ -300,15 +300,7 @@ impl Launcher {
+                     _ => tr("Play").to_string(),
+                 }))
+         };
 -        match play_press(
 -            ready,
 -            if horizon_launcher::developer_offline::selected() {
@@ -1081,17 +1081,17 @@ index 0534232fcc..fa1d433f3a 100644
 -            } else {
 -                self.owner
 -            },
--            self.preparing || running,
+-            self.preparing || any_game_active,
 -        ) {
-+        match play_press(ready, self.preparing || running) {
++        match play_press(ready, self.preparing || any_game_active) {
              PlayPress::Nothing => play = disabled(play),
              PlayPress::Play => {
                  play = play.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
 diff --git a/launcher/src/instances.rs b/launcher/src/instances.rs
-index d024507d86..eb0e148f03 100644
+index c1931dec4530..3061bf3b608a 100644
 --- a/launcher/src/instances.rs
 +++ b/launcher/src/instances.rs
-@@ -768,6 +768,34 @@ fn follow_player(game_home: &Path, home: &Path) {
+@@ -1363,6 +1363,34 @@ fn follow_player(game_home: &Path, home: &Path) {
      }
  }
  
@@ -1127,10 +1127,10 @@ index d024507d86..eb0e148f03 100644
  mod switch;
  pub use switch::{switch, unkept, Plays, Unkept};
 diff --git a/launcher/src/launcher_play.rs b/launcher/src/launcher_play.rs
-index bfbed46c13..03ba4caacc 100644
+index af0e14274872..d081b721b5f5 100644
 --- a/launcher/src/launcher_play.rs
 +++ b/launcher/src/launcher_play.rs
-@@ -424,8 +424,15 @@ impl Launcher {
+@@ -659,8 +659,15 @@ impl Launcher {
  
      pub(crate) fn load_profile_heads(&mut self) {
          let resources = self.game_resources();
@@ -1148,10 +1148,10 @@ index bfbed46c13..03ba4caacc 100644
  
      pub(crate) fn begin_auth_job(&mut self, uuid: &str) -> Option<u64> {
 diff --git a/launcher/src/launcher_setup.rs b/launcher/src/launcher_setup.rs
-index 1b5a39e476..8682288c58 100644
+index 3d7de1acabc1..47c05b67e9d3 100644
 --- a/launcher/src/launcher_setup.rs
 +++ b/launcher/src/launcher_setup.rs
-@@ -161,6 +161,8 @@ impl Launcher {
+@@ -164,6 +164,8 @@ impl Launcher {
              notes: Default::default(),
              technical_open: Default::default(),
              picker: glass_home::PickerState::default(),
@@ -1160,7 +1160,7 @@ index 1b5a39e476..8682288c58 100644
              accent_strip: false,
              look_sliders: Default::default(),
              hue_area: std::rc::Rc::new(std::cell::Cell::new(None)),
-@@ -419,8 +421,9 @@ impl Launcher {
+@@ -440,8 +442,9 @@ impl Launcher {
      }
  
      pub(crate) fn go(&mut self, page: Page) {
@@ -1173,22 +1173,22 @@ index 1b5a39e476..8682288c58 100644
          // Each check reads the keychain (a prompt on macOS): page switches check every account
          // at most once a minute, and an account added meanwhile at once.
 diff --git a/launcher/src/lib.rs b/launcher/src/lib.rs
-index b606b66912..fc834887db 100644
+index fa54f21608aa..01a1966a8223 100644
 --- a/launcher/src/lib.rs
 +++ b/launcher/src/lib.rs
-@@ -58,6 +58,7 @@ pub mod setup_args;
+@@ -58,6 +58,7 @@ pub mod servers;
+ pub mod setup_args;
  pub mod shop;
  pub mod shortcut;
- pub mod signed;
 +pub mod skins;
  pub mod sources;
  pub mod tailscale;
  pub mod telemetry;
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index cccf9e96ea..8d90bf6b06 100644
+index cd22309d6ea9..3e353eb8221e 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
-@@ -95,6 +95,7 @@ mod switch_page;
+@@ -98,6 +98,7 @@ mod switch_page;
  mod theme;
  mod themes_page;
  mod titlebar;
@@ -1196,7 +1196,7 @@ index cccf9e96ea..8d90bf6b06 100644
  mod wardrobe_page;
  mod welcome;
  mod while_playing;
-@@ -393,6 +394,9 @@ struct Launcher {
+@@ -435,6 +436,9 @@ struct Launcher {
      /// Where the mouse went down to close a menu by pressing outside it, so that the
      /// same press, ending on the menu's own button, doesn't open it again.
      menu_closed_at: Option<Point<Pixels>>,
@@ -1206,7 +1206,7 @@ index cccf9e96ea..8d90bf6b06 100644
      /// The Wardrobe page's account and outfit (`wardrobe_page.rs`).
      wardrobe: Option<wardrobe_page::Wardrobe>,
      /// Name tag styles' marks; they outlive the account's `wardrobe`.
-@@ -595,6 +599,9 @@ struct Launcher {
+@@ -645,6 +649,9 @@ struct Launcher {
      aside: while_playing::Aside,
      /// The selected instance's desktop shortcut (`shortcut_page.rs`).
      shortcuts: shortcut_page::Shortcuts,
@@ -1216,7 +1216,7 @@ index cccf9e96ea..8d90bf6b06 100644
      /// The player's servers, for the sidebar until the Servers page has read them.
      side_servers: Vec<horizon_launcher::servers::Entry>,
      /// The pixel art made for this window (`art.rs`), and pictures downloaded by URL.
-@@ -676,7 +683,21 @@ fn closed_by_press(closed_at: Option<Point<Pixels>>, event: &ClickEvent) -> bool
+@@ -726,7 +733,21 @@ fn closed_by_press(closed_at: Option<Point<Pixels>>, event: &ClickEvent) -> bool
      matches!(event, ClickEvent::Mouse(click) if closed_at == Some(click.down.position))
  }
  
@@ -1239,7 +1239,7 @@ index cccf9e96ea..8d90bf6b06 100644
  mod tests {
      #[test]
      fn an_unopenable_data_folder_starts_on_settings_instead_of_exiting() {
-@@ -912,6 +933,18 @@ mod tests {
+@@ -1075,6 +1096,18 @@ mod tests {
          ));
      }
  
@@ -1259,10 +1259,10 @@ index cccf9e96ea..8d90bf6b06 100644
      fn counts_get_thousands_separators() {
          let shown: Vec<String> = [0, 7, 999, 1000, 12_300, 1_234_500]
 diff --git a/launcher/src/mcp.rs b/launcher/src/mcp.rs
-index 92d7960fc9..57cfb999a1 100644
+index 3a5c73eab257..3a523e131837 100644
 --- a/launcher/src/mcp.rs
 +++ b/launcher/src/mcp.rs
-@@ -230,7 +230,6 @@ impl Session {
+@@ -246,7 +246,6 @@ impl Session {
                      // where it refused them (`secrets_file`: the file holds a sign-in).
                      "keychain": account::store().persistent(),
                      "secrets_file": account::in_secrets_file(),
@@ -1271,7 +1271,7 @@ index 92d7960fc9..57cfb999a1 100644
                      "sign_in": sign_in,
                  }))
 diff --git a/launcher/src/owner_page.rs b/launcher/src/owner_page.rs
-index ce952235a1..aa659a7d20 100644
+index a4adeae61ffd..c952b8fb70f0 100644
 --- a/launcher/src/owner_page.rs
 +++ b/launcher/src/owner_page.rs
 @@ -1,16 +1,11 @@
@@ -1329,7 +1329,7 @@ index ce952235a1..aa659a7d20 100644
              ));
          let raised = || {
              div()
-@@ -202,7 +203,7 @@ impl Launcher {
+@@ -203,7 +204,7 @@ impl Launcher {
                  )
              }
              Shown::Starting(_) => None,
@@ -1338,7 +1338,7 @@ index ce952235a1..aa659a7d20 100644
              _ => Some(
                  microsoft::sign_in_button("owner-sign-in", &t).on_click(cx.listener(
                      |this, _: &ClickEvent, _, cx| {
-@@ -224,6 +225,25 @@ impl Launcher {
+@@ -225,6 +226,25 @@ impl Launcher {
              .gap(px(10.))
              .mt(px(14.))
              .children(main)
@@ -1364,7 +1364,7 @@ index ce952235a1..aa659a7d20 100644
              .child(
                  shell::action("owner-later", shell::Action::Quiet, &t)
                      .child(shell::label(tr("Not now").to_string()))
-@@ -318,7 +338,10 @@ impl Launcher {
+@@ -319,7 +339,10 @@ impl Launcher {
                      )))
                      .child(ui::text(14., FontWeight::NORMAL, ink::BODY).child(tr(
                          "No Minecraft install needed: Horizon downloads it from Mojang for your account.",
@@ -1377,7 +1377,7 @@ index ce952235a1..aa659a7d20 100644
          card = match state {
              Shown::Code(uri, user_code) => {
 diff --git a/launcher/src/profile_heads.rs b/launcher/src/profile_heads.rs
-index 8a83d1544a..c8119426ab 100644
+index 8a83d1544af4..c8119426abb5 100644
 --- a/launcher/src/profile_heads.rs
 +++ b/launcher/src/profile_heads.rs
 @@ -23,11 +23,59 @@ struct Head {
@@ -1444,7 +1444,7 @@ index 8a83d1544a..c8119426ab 100644
              let url = account.skin.as_ref().map(|s| s.0.clone());
              if self.0.get(&account.uuid).is_some_and(|h| {
 diff --git a/launcher/src/servers_page.rs b/launcher/src/servers_page.rs
-index 839fe1b97a..b05084a1d3 100644
+index da89f11cf8c8..8918e7dc630b 100644
 --- a/launcher/src/servers_page.rs
 +++ b/launcher/src/servers_page.rs
 @@ -74,6 +74,8 @@ pub(super) enum Field {
@@ -1496,7 +1496,7 @@ index 839fe1b97a..b05084a1d3 100644
  #[derive(Clone, Copy, PartialEq, Debug)]
  pub(super) enum Tab {
      Overview,
-@@ -393,9 +428,13 @@ pub(super) fn keep_running_through_update() {
+@@ -396,9 +431,13 @@ pub(super) fn keep_running_through_update() {
      STARTED_HERE.lock().unwrap().clear();
  }
  
@@ -1512,7 +1512,7 @@ index 839fe1b97a..b05084a1d3 100644
  }
  
  impl Launcher {
-@@ -1089,7 +1128,7 @@ impl Launcher {
+@@ -1122,7 +1161,7 @@ impl Launcher {
                          .font_weight(FontWeight::MEDIUM)
                  })
                  // The friend field sits in its chip, on the chip's fill.
@@ -1521,7 +1521,7 @@ index 839fe1b97a..b05084a1d3 100644
                      d.h_full().px(px(14.)).bg(gpui::transparent_black())
                  })
                  // The server's command line: the field is the line's middle, on its fill, in mono.
-@@ -1104,7 +1143,9 @@ impl Launcher {
+@@ -1137,7 +1176,9 @@ impl Launcher {
                  // The mockup's focus ring (`:focus-visible`, 2 px of the accent's soft shade) on a
                  // field of its own, drawn inside its edge: GPUI has no outline.
                  .when(
@@ -1532,7 +1532,7 @@ index 839fe1b97a..b05084a1d3 100644
                      |d| {
                          let small = matches!(
                              f,
-@@ -1254,6 +1295,7 @@ impl Launcher {
+@@ -1288,6 +1329,7 @@ impl Launcher {
                  self.save_launch()
              }
              Field::MemoryLimit => self.memory_enter(),
@@ -1542,7 +1542,7 @@ index 839fe1b97a..b05084a1d3 100644
          }
 diff --git a/launcher/src/skin_page.rs b/launcher/src/skin_page.rs
 new file mode 100644
-index 0000000000..d4bcb8a9e6
+index 000000000000..d4bcb8a9e603
 --- /dev/null
 +++ b/launcher/src/skin_page.rs
 @@ -0,0 +1,264 @@
@@ -1812,7 +1812,7 @@ index 0000000000..d4bcb8a9e6
 +}
 diff --git a/launcher/src/skins.rs b/launcher/src/skins.rs
 new file mode 100644
-index 0000000000..a70933aa86
+index 000000000000..a70933aa8667
 --- /dev/null
 +++ b/launcher/src/skins.rs
 @@ -0,0 +1,183 @@
@@ -2001,7 +2001,7 @@ index 0000000000..a70933aa86
 +mod tests;
 diff --git a/launcher/src/skins/tests.rs b/launcher/src/skins/tests.rs
 new file mode 100644
-index 0000000000..69f957b74f
+index 000000000000..69f957b74f7d
 --- /dev/null
 +++ b/launcher/src/skins/tests.rs
 @@ -0,0 +1,124 @@
@@ -2130,7 +2130,7 @@ index 0000000000..69f957b74f
 +    std::fs::remove_dir_all(&root).unwrap();
 +}
 diff --git a/launcher/src/switch_page.rs b/launcher/src/switch_page.rs
-index 4062a2e719..c8258dc1a8 100644
+index 4062a2e7194c..c8258dc1a83c 100644
 --- a/launcher/src/switch_page.rs
 +++ b/launcher/src/switch_page.rs
 @@ -1,19 +1,30 @@
@@ -2408,7 +2408,7 @@ index 4062a2e719..c8258dc1a8 100644
 +    }
  }
 diff --git a/launcher/tests/owner_gate.rs b/launcher/tests/owner_gate.rs
-index 110c688240..a705639311 100644
+index 110c68824024..a705639311be 100644
 --- a/launcher/tests/owner_gate.rs
 +++ b/launcher/tests/owner_gate.rs
 @@ -1,25 +1,18 @@

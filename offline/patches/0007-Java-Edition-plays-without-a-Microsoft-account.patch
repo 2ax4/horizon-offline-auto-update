@@ -1,7 +1,7 @@
-From 6def65a46238ff720176a6c267670e6ec85482a3 Mon Sep 17 00:00:00 2001
+From 6e82326fd6a0717d8eac8499cf95391600e17c56 Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
-Subject: [PATCH] Java Edition plays without a Microsoft account
+Subject: [PATCH 7/9] Java Edition plays without a Microsoft account
 
 ---
  launcher/Cargo.lock               |   1 +
@@ -14,10 +14,10 @@ Subject: [PATCH] Java Edition plays without a Microsoft account
  7 files changed, 122 insertions(+), 112 deletions(-)
 
 diff --git a/launcher/Cargo.lock b/launcher/Cargo.lock
-index 53e953c5f1..9db342c94f 100644
+index aa79a6b8aa2d..029a17a3c845 100644
 --- a/launcher/Cargo.lock
 +++ b/launcher/Cargo.lock
-@@ -3126,6 +3126,7 @@ dependencies = [
+@@ -3162,6 +3162,7 @@ dependencies = [
   "horizon-mod-vocab",
   "horizon-platform",
   "horizon-port-pack",
@@ -26,10 +26,10 @@ index 53e953c5f1..9db342c94f 100644
   "horizon-server-launch",
   "horizon-shader-api",
 diff --git a/launcher/Cargo.toml b/launcher/Cargo.toml
-index 56ebb6c05f..a4f52d67b0 100644
+index 6f1d5e043ed3..4e7fb0f389d9 100644
 --- a/launcher/Cargo.toml
 +++ b/launcher/Cargo.toml
-@@ -61,6 +61,7 @@ horizon-mcp = { path = "../crates/horizon-mcp" }
+@@ -65,6 +65,7 @@ horizon-mcp = { path = "../crates/horizon-mcp" }
  horizon-friends = { path = "../crates/horizon-friends" }
  # Import modpack: the porting pipeline, run on the player's own files (docs/modpacks.md).
  horizon-port-pack = { path = "../crates/horizon-port-pack" }
@@ -38,10 +38,10 @@ index 56ebb6c05f..a4f52d67b0 100644
  horizon-shader-api = { path = "../crates/horizon-shader-api" }
  # Signed updates: archives are checked against the release's signed checksums (docs/security.md).
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index b1569ba486..91929232cc 100644
+index 0c3f20518f75..31e413798d6e 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
-@@ -2382,7 +2382,10 @@ pub struct GameSession {
+@@ -2703,7 +2703,10 @@ pub struct GameSession {
  /// for it, and the other accounts' for its splitscreen players.
  pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
      let mut accounts = Accounts::load();
@@ -53,7 +53,7 @@ index b1569ba486..91929232cc 100644
          &Endpoints::live(),
          client_id().as_deref(),
          store(),
-@@ -2609,7 +2612,8 @@ fn account_sessions_until(
+@@ -2933,7 +2936,8 @@ fn account_sessions_until(
  }
  
  /// Who plays the real Minecraft: Java Edition (a Java instance), past the owner gate itself
@@ -63,7 +63,7 @@ index b1569ba486..91929232cc 100644
  /// from the services, an account that owned it plays with its last token. Mojang's game takes the
  /// token on its command line, as Mojang's launcher gives it; that command is never logged.
  pub fn java_player() -> Result<crate::java_launch::Player, String> {
-@@ -2632,6 +2636,12 @@ fn java_player_with(
+@@ -2956,6 +2960,12 @@ fn java_player_with(
      store: &dyn SecretStore,
      accounts: &mut Accounts,
  ) -> Result<crate::java_launch::Player, String> {
@@ -76,7 +76,7 @@ index b1569ba486..91929232cc 100644
      let pass = launch(ep, client_id, store, accounts).map_err(|e| e.to_string())?;
      let kept = || {
          let order = accounts.selected().into_iter().chain(&accounts.accounts);
-@@ -2652,5 +2662,35 @@ fn java_player_with(
+@@ -2976,5 +2986,35 @@ fn java_player_with(
      })
  }
  
@@ -113,10 +113,10 @@ index b1569ba486..91929232cc 100644
  #[cfg(test)]
  mod tests;
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
-index b45045cf30..9acab66a6f 100644
+index 338aa4bd1982..6a4b5bf671a5 100644
 --- a/launcher/src/backend.rs
 +++ b/launcher/src/backend.rs
-@@ -2141,9 +2141,9 @@ fn preparer_binary(dir: &Path) -> Option<PathBuf> {
+@@ -2134,9 +2134,9 @@ fn preparer_binary(dir: &Path) -> Option<PathBuf> {
      binary.is_file().then_some(binary)
  }
  
@@ -129,7 +129,7 @@ index b45045cf30..9acab66a6f 100644
  fn download_for_owner(
      pins: &sources::Pins,
      dir: &Path,
-@@ -2151,7 +2151,6 @@ fn download_for_owner(
+@@ -2144,7 +2144,6 @@ fn download_for_owner(
      log: &dyn Fn(String),
  ) -> Result<(), String> {
      let mut accounts = account::Accounts::load();
@@ -137,7 +137,7 @@ index b45045cf30..9acab66a6f 100644
      let pass = account::launch(
          &account::Endpoints::live(),
          account::client_id().as_deref(),
-@@ -2161,12 +2160,12 @@ fn download_for_owner(
+@@ -2154,12 +2153,12 @@ fn download_for_owner(
      if let Err(e) = accounts.save_renewed() {
          log(format!("Horizon: the accounts are not saved: {e}"));
      }
@@ -153,7 +153,7 @@ index b45045cf30..9acab66a6f 100644
  pub fn download_version_for_owner(
      id: &str,
      manifest_sha1: &str,
-@@ -2180,9 +2179,10 @@ pub fn download_version_for_owner(
+@@ -2173,9 +2172,10 @@ pub fn download_version_for_owner(
      Ok(dir)
  }
  
@@ -167,7 +167,7 @@ index b45045cf30..9acab66a6f 100644
  /// instance's folder. The caller wraps it (`launch::wrap`) and never logs it: it holds the token.
  /// A Java instance's game, ready to start; `server` (`host[:port]`) is joined once it has.
  pub fn java_game(
-@@ -2275,51 +2275,42 @@ pub fn java_game(
+@@ -2268,51 +2268,42 @@ pub fn java_game(
      )
  }
  
@@ -238,7 +238,7 @@ index b45045cf30..9acab66a6f 100644
  }
  
  /// The folder of the Microsoft Store's Minecraft Launcher (the one Windows offers, and the Xbox
-@@ -3399,9 +3390,6 @@ pub fn play_step(step: &str) {
+@@ -3634,9 +3625,6 @@ pub fn play_step(step: &str) {
      eprintln!("Horizon: Play: {step}…");
  }
  
@@ -248,7 +248,7 @@ index b45045cf30..9acab66a6f 100644
  pub fn client(tag: &str) -> Result<Command, String> {
      client_as(tag, None)
  }
-@@ -4887,11 +4875,11 @@ mod tests {
+@@ -5647,11 +5635,11 @@ mod tests {
          }
      }
  
@@ -264,7 +264,7 @@ index b45045cf30..9acab66a6f 100644
          let dir = std::env::temp_dir().join(format!("horizon-owner-only-{}", std::process::id()));
          let _ = fs::remove_dir_all(&dir);
          let pins = sources::Pins::read(&serde_json::json!({ "minecraft": {
-@@ -4906,38 +4894,16 @@ mod tests {
+@@ -5666,38 +5654,16 @@ mod tests {
              Err("no network in tests".into())
          };
          let log = |_: String| {};
@@ -311,7 +311,7 @@ index b45045cf30..9acab66a6f 100644
          let owner = account::Account {
              uuid: "069a79f444e94726a5befca90e38aaf5".into(),
              name: "Notch".into(),
-@@ -4952,22 +4918,9 @@ mod tests {
+@@ -5712,22 +5678,9 @@ mod tests {
              owner: Some((owner, secrets)),
              ..Default::default()
          });
@@ -336,7 +336,7 @@ index b45045cf30..9acab66a6f 100644
          let _ = fs::remove_dir_all(&dir);
  
          // In the sources: one call downloads the game, in `download_for`, and the only caller
-@@ -5004,7 +4957,10 @@ mod tests {
+@@ -5764,7 +5717,10 @@ mod tests {
          };
          assert!(body("download_for").contains("mojang::download_http("));
          assert!(body("download_for_owner").contains("account::launch("));
@@ -349,7 +349,7 @@ index b45045cf30..9acab66a6f 100644
          assert_eq!(backend.matches("download_for(").count(), 2);
          assert!(body("download_for_owner").contains("download_for("));
 diff --git a/launcher/src/blocks_play.rs b/launcher/src/blocks_play.rs
-index 57034f7561..d4c516a887 100644
+index aa222235b497..9562fb63c745 100644
 --- a/launcher/src/blocks_play.rs
 +++ b/launcher/src/blocks_play.rs
 @@ -118,8 +118,6 @@ impl Launcher {
@@ -403,7 +403,7 @@ index 57034f7561..d4c516a887 100644
          };
          let owner = self.owner == Some(true);
 diff --git a/launcher/src/developer_offline.rs b/launcher/src/developer_offline.rs
-index 3d8f9a9f46..53e0d8de59 100644
+index 3d8f9a9f46ce..53e0d8de5936 100644
 --- a/launcher/src/developer_offline.rs
 +++ b/launcher/src/developer_offline.rs
 @@ -152,14 +152,18 @@ mod tests {
@@ -441,10 +441,10 @@ index 3d8f9a9f46..53e0d8de59 100644
                  .env("HORIZON_LAUNCHER_HOME", root.path())
                  .env("HORIZON_HOME", root.path().join("game"))
 diff --git a/launcher/src/widgets.rs b/launcher/src/widgets.rs
-index e4b8ecdf8e..56454ad5bb 100644
+index 276b81e506fe..dc3e62d2f655 100644
 --- a/launcher/src/widgets.rs
 +++ b/launcher/src/widgets.rs
-@@ -482,10 +482,7 @@ pub(crate) fn segments<T: Copy + PartialEq + 'static>(
+@@ -510,10 +510,7 @@ pub(crate) fn segments<T: Copy + PartialEq + 'static>(
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
  pub(crate) enum PlayPress {
      Play,
@@ -456,5 +456,5 @@ index e4b8ecdf8e..56454ad5bb 100644
  }
  
 -- 
-2.56.1
+2.47.3
 

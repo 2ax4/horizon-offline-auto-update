@@ -1,7 +1,8 @@
-From 6f680caa6db7b8d77ec1e2a6a8f713f7035a95ab Mon Sep 17 00:00:00 2001
+From 94a7dbc837af367f7369dc02da01b35d3218049e Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
-Subject: [PATCH] Offline build: the glass look keeps only the offline account
+Subject: [PATCH 6/9] Offline build: the glass look keeps only the offline
+ account
 
 ---
  launcher/src/blocks_play.rs   |   7 +-
@@ -10,10 +11,10 @@ Subject: [PATCH] Offline build: the glass look keeps only the offline account
  3 files changed, 198 insertions(+), 175 deletions(-)
 
 diff --git a/launcher/src/blocks_play.rs b/launcher/src/blocks_play.rs
-index bbb4a0fdf6..be30796035 100644
+index ee31b60b7550..aa222235b497 100644
 --- a/launcher/src/blocks_play.rs
 +++ b/launcher/src/blocks_play.rs
-@@ -245,7 +245,7 @@ impl Launcher {
+@@ -247,7 +247,7 @@ impl Launcher {
                  &t,
              )),
              // The glass look's Overview ends with the screenshots and the patch log: Prepare is in
@@ -22,7 +23,7 @@ index bbb4a0fdf6..be30796035 100644
              None if t.glass => rows,
              None => rows
                  .child(index_row(
-@@ -267,9 +267,8 @@ impl Launcher {
+@@ -269,9 +269,8 @@ impl Launcher {
                  &t,
              )),
          };
@@ -35,7 +36,7 @@ index bbb4a0fdf6..be30796035 100644
              if self.owner == Some(false) {
                  rows = rows.child(index_row(
 diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
-index 4136e9a3bc..f79d72e663 100644
+index cab6dc1a6d13..ba76c839e794 100644
 --- a/launcher/src/frame.rs
 +++ b/launcher/src/frame.rs
 @@ -1053,41 +1053,13 @@ impl Launcher {
@@ -116,7 +117,7 @@ index 4136e9a3bc..f79d72e663 100644
                          .child(
                              div()
 diff --git a/launcher/src/glass_account.rs b/launcher/src/glass_account.rs
-index e9bd43f124..e3174d5b99 100644
+index e9bd43f12481..e3174d5b996e 100644
 --- a/launcher/src/glass_account.rs
 +++ b/launcher/src/glass_account.rs
 @@ -1,52 +1,50 @@

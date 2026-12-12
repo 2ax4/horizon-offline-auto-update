@@ -1,7 +1,7 @@
-From 674afea361d09f7ba6a86892f0a3470afc8b3486 Mon Sep 17 00:00:00 2001
+From 8873ba22bc392227cd6b0641d38d2f98a5a89b1f Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Mon, 16 Nov 2026 11:44:12 +0000
-Subject: [PATCH] Ad-free: remove the partner banners
+Subject: [PATCH 3/9] Ad-free: remove the partner banners
 
 ---
  launcher/src/backend/settings.rs |  7 ------
@@ -14,10 +14,10 @@ Subject: [PATCH] Ad-free: remove the partner banners
  7 files changed, 4 insertions(+), 151 deletions(-)
 
 diff --git a/launcher/src/backend/settings.rs b/launcher/src/backend/settings.rs
-index a58ebcb8cc..b62b7f0f8b 100644
+index 9aab54dbed4e..0dad8cb18250 100644
 --- a/launcher/src/backend/settings.rs
 +++ b/launcher/src/backend/settings.rs
-@@ -125,13 +125,6 @@ pub struct Settings {
+@@ -126,13 +126,6 @@ pub struct Settings {
      /// one now (the owner gate's screen).
      #[serde(default)]
      pub owner_notice_seen: bool,
@@ -32,7 +32,7 @@ index a58ebcb8cc..b62b7f0f8b 100644
      #[serde(default)]
      pub while_playing: WhilePlaying,
 diff --git a/launcher/src/blocks_chrome.rs b/launcher/src/blocks_chrome.rs
-index e404dc74cd..68a099f1c8 100644
+index 82754e7ee70a..46da6060f50f 100644
 --- a/launcher/src/blocks_chrome.rs
 +++ b/launcher/src/blocks_chrome.rs
 @@ -310,34 +310,6 @@ impl Launcher {
@@ -71,7 +71,7 @@ index e404dc74cd..68a099f1c8 100644
              foot = foot.child(link(
                  "sponsor",
 diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
-index 65dedb7f4f..4136e9a3bc 100644
+index 314d58d42a9a..cab6dc1a6d13 100644
 --- a/launcher/src/frame.rs
 +++ b/launcher/src/frame.rs
 @@ -680,27 +680,6 @@ impl Launcher {
@@ -103,7 +103,7 @@ index 65dedb7f4f..4136e9a3bc 100644
  
          // Discord keeps its own blurple in every theme, as the icon at rest and the fill under the
 diff --git a/launcher/src/glass_servers.rs b/launcher/src/glass_servers.rs
-index fc72b28698..0b7d6d051a 100644
+index fc72b2869824..0b7d6d051a3e 100644
 --- a/launcher/src/glass_servers.rs
 +++ b/launcher/src/glass_servers.rs
 @@ -66,9 +66,6 @@ impl Launcher {
@@ -164,10 +164,10 @@ index fc72b28698..0b7d6d051a 100644
  
  /// The open server's port.
 diff --git a/launcher/src/launcher_setup.rs b/launcher/src/launcher_setup.rs
-index 3f54d6c5f2..368a433691 100644
+index 47c05b67e9d3..77b8e79c118f 100644
 --- a/launcher/src/launcher_setup.rs
 +++ b/launcher/src/launcher_setup.rs
-@@ -24,33 +24,9 @@ impl Launcher {
+@@ -25,30 +25,6 @@ impl Launcher {
              }
          })
          .detach();
@@ -198,26 +198,23 @@ index 3f54d6c5f2..368a433691 100644
          let mut settings = Settings::load();
          if migration_error.is_some() {
              settings.instance_versions_migrated = false;
-         }
-         i18n::set(settings.language());
-         if settings.minecraft_dir.is_none() {
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index 7e50e6ee22..0dd06fcba9 100644
+index 3e353eb8221e..e8f1a9375d00 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
-@@ -77,7 +77,6 @@ mod new_instance;
- mod notes_cache;
+@@ -79,7 +79,6 @@ mod notes_cache;
  mod owner_page;
  mod packs_page;
+ mod pad_nav;
 -mod partner;
  mod perf;
  mod picture_cache;
  mod plate;
 diff --git a/launcher/src/servers_page.rs b/launcher/src/servers_page.rs
-index 45f1b570c9..3b104f240e 100644
+index 8918e7dc630b..c27e6a3e7aa8 100644
 --- a/launcher/src/servers_page.rs
 +++ b/launcher/src/servers_page.rs
-@@ -1452,34 +1452,11 @@ impl Launcher {
+@@ -1486,34 +1486,11 @@ impl Launcher {
          {
              page = page.child(self.problem_notice(p, cx));
          }
@@ -255,7 +252,7 @@ index 45f1b570c9..3b104f240e 100644
          }
          let mut list = div().flex().flex_col().border_t_1().border_color(t.rule);
          for (i, e) in self.servers.list.clone().into_iter().enumerate() {
-@@ -1525,7 +1502,7 @@ impl Launcher {
+@@ -1559,7 +1536,7 @@ impl Launcher {
                  &t,
              ));
          }
@@ -265,5 +262,5 @@ index 45f1b570c9..3b104f240e 100644
  
      fn add_server_folder(&mut self, cx: &mut Context<Self>) {
 -- 
-2.56.1
+2.47.3
 

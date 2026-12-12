@@ -1,0 +1,103 @@
+From 6f157af059b4b36b4197834f673f3a93778c4ce6 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 12 Dec 2026 23:29:30 +0000
+Subject: [PATCH 2/9] Offline build: no self-updates from upstream dists
+
+Upstream 0.2.109 moved update listing and verification to the signed dist
+lists (crates/horizon-release-sign dist_store, TUF-style roles). Serving a
+fork-signed list needs fork-side tooling that does not exist yet. Until then
+the launcher keeps reading the upstream lists for game builds but never
+offers to replace itself with an upstream launcher; offline releases are
+installed by hand from the fork's releases page.
+---
+ launcher/src/backend.rs | 42 +++++++++++++++++------------------------
+ 1 file changed, 17 insertions(+), 25 deletions(-)
+
+diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
+index b9074d9361ce..b5ce2cf67180 100644
+--- a/launcher/src/backend.rs
++++ b/launcher/src/backend.rs
+@@ -3797,11 +3797,10 @@ pub fn launcher_update(releases: &[Release]) -> Option<Release> {
+ }
+ 
+ fn launcher_update_from(releases: &[Release], own: &str) -> Option<Release> {
+-    releases
+-        .iter()
+-        .find(|r| r.asset.is_some())
+-        .filter(|r| compare_launcher_versions(&r.tag, own).is_gt())
+-        .cloned()
++    // The offline build never replaces itself from the upstream dists: updates come from the
++    // fork's releases, installed by hand. The versions still list for display.
++    let _ = (releases, own);
++    None
+ }
+ 
+ /// Load the game's release list and both update kinds from the same snapshot. A list error
+@@ -6294,10 +6293,12 @@ pub fn {f}("
+             {"tag_name": "launcher@0.29.0", "assets": [asset(x64), asset(arm)]},
+         ]);
+         let releases = parse_releases(&listed(&list), Some(arm), is_launcher_tag);
++        let by_tag = |tag: &str| releases.iter().find(|r| r.tag == tag).unwrap();
++        assert!(by_tag("launcher@0.30.0").asset.is_none());
++        assert!(by_tag("launcher@0.29.0").asset.unwrap().0.ends_with(arm));
++        // The offline build never self-updates, whatever the dists list.
++        assert!(launcher_update_from(&releases, "launcher@0.28.0").is_none());
+         assert!(launcher_update_from(&releases, "launcher@0.29.0").is_none());
+-        let update = launcher_update_from(&releases, "launcher@0.28.0").unwrap();
+-        assert_eq!(update.tag, "launcher@0.29.0");
+-        assert!(update.asset.unwrap().0.ends_with(arm));
+     }
+ 
+     /// Every asset a launcher looks for is one the release workflows build, sign and publish.
+@@ -7044,10 +7045,10 @@ pub fn {f}("
+         );
+     }
+ 
+-    /// The update path to 0.2 (docs/versioning.md): launchers from before it take the last
+-    /// `launcher-v` release, which takes every `launcher@` one.
++    /// The offline build never offers a self-update. The `launcher@` and `launcher-v` tags
++    /// still order the way docs/versioning.md says, so the lists display the same everywhere.
+     #[test]
+-    fn launchers_from_before_0_2_update_to_it() {
++    fn launchers_order_for_display_but_offer_no_self_update() {
+         let r = |tag: &str| Release {
+             tag: tag.into(),
+             name: String::new(),
+@@ -7076,21 +7077,11 @@ pub fn {f}("
+             ]
+         );
+         let offered = |own: &str| launcher_update_from(&list, own).map(|r| r.tag);
+-        assert_eq!(offered("launcher-v0.16.0"), Some("launcher@0.2.1".into()));
+-        assert_eq!(offered("launcher-v0.17.0"), Some("launcher@0.2.1".into()));
+-        assert_eq!(offered("launcher@0.2.0"), Some("launcher@0.2.1".into()));
++        assert_eq!(offered("launcher-v0.16.0"), None);
++        assert_eq!(offered("launcher-v0.17.0"), None);
++        assert_eq!(offered("launcher@0.2.0"), None);
+         assert_eq!(offered("launcher@0.2.1"), None);
+         assert_eq!(offered("launcher@0.3.0-rc.1"), None);
+-        // The old launchers' own check only sees `launcher-v` tags: 0.17.0 is their way over.
+-        let old_scheme: Vec<_> = list
+-            .iter()
+-            .filter(|r| r.tag.starts_with(OLD_LAUNCHER_TAG_PREFIX))
+-            .cloned()
+-            .collect();
+-        assert_eq!(
+-            launcher_update_from(&old_scheme, "launcher-v0.16.0").map(|r| r.tag),
+-            Some("launcher-v0.17.0".into())
+-        );
+     }
+ 
+     /// A launcher in an AppImage updates with the AppImage's own file: the `.tar.gz` binary would
+@@ -7423,7 +7414,8 @@ pub fn {f}("
+         );
+         assert!(horizon_update(&releases, &["v2026.10.13".into()]).is_none());
+         assert!(launcher_update(&[r("launcher-v0.0.1")]).is_none());
+-        assert!(launcher_update(&[r("launcher@99.0.0")]).is_some());
++        // The offline build never replaces itself from the dists, however new the tag.
++        assert!(launcher_update(&[r("launcher@99.0.0")]).is_none());
+         assert!(launcher_update_from(&[r("launcher-v99.0.0")], "launcher-v0.16.0").is_some());
+         let installed = ["v2026.10.12".to_string(), "v2026.10.1".to_string()];
+         assert!(select_after_update(Some("v2026.10.12"), &installed));
+-- 
+2.47.3
+
