@@ -1,0 +1,33 @@
+From a3f7234bada5873409beaadf4b3a02bc6c04a181 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 13 Dec 2026 03:05:16 +0000
+Subject: [PATCH] Offline build: a prerelease launcher sees no self-update
+ either
+
+The offline stub of launcher_update_from always returns None, so the
+upstream expectation that a prerelease launcher (0.2.80-rc.1) updates to
+its release can never hold; run #777 showed both the windows and the
+linux legs failing on exactly this assertion (backend.rs:7805). Expect
+None instead, like every other self-update expectation in the series.
+---
+ launcher/src/backend.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
+index 162a6af..df0698b 100644
+--- a/launcher/src/backend.rs
++++ b/launcher/src/backend.rs
+@@ -7802,8 +7802,9 @@ pub fn {f}("
+             prerelease: false,
+             nightly: None,
+         };
++        // The offline build never self-updates: even a prerelease launcher sees no update offer.
+         assert!(
+-            launcher_update_from(std::slice::from_ref(&release), "launcher@0.2.80-rc.1").is_some()
++            launcher_update_from(std::slice::from_ref(&release), "launcher@0.2.80-rc.1").is_none()
+         );
+         assert!(launcher_update_from(&[release], "launcher@0.2.80").is_none());
+     }
+-- 
+2.47.3
+
