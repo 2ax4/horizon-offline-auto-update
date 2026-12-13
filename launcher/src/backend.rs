@@ -6253,7 +6253,7 @@ pub fn {f}("
         let releases = parse_releases(&listed(&list), Some(arm), is_launcher_tag);
         let by_tag = |tag: &str| releases.iter().find(|r| r.tag == tag).unwrap();
         assert!(by_tag("launcher@0.30.0").asset.is_none());
-        assert!(by_tag("launcher@0.29.0").asset.unwrap().0.ends_with(arm));
+        assert!(by_tag("launcher@0.29.0").asset.as_ref().unwrap().0.ends_with(arm));
         // The offline build never self-updates, whatever the dists list.
         assert!(launcher_update_from(&releases, "launcher@0.28.0").is_none());
         assert!(launcher_update_from(&releases, "launcher@0.29.0").is_none());
@@ -7374,7 +7374,8 @@ pub fn {f}("
         assert!(launcher_update(&[r("launcher-v0.0.1")]).is_none());
         // The offline build never replaces itself from the dists, however new the tag.
         assert!(launcher_update(&[r("launcher@99.0.0")]).is_none());
-        assert!(launcher_update_from(&[r("launcher-v99.0.0")], "launcher-v0.16.0").is_some());
+        // The offline build never self-updates, however old its own tag is.
+        assert!(launcher_update_from(&[r("launcher-v99.0.0")], "launcher-v0.16.0").is_none());
         let installed = ["v2026.10.12".to_string(), "v2026.10.1".to_string()];
         assert!(select_after_update(Some("v2026.10.12"), &installed));
         assert!(!select_after_update(Some("v2026.10.1"), &installed));
