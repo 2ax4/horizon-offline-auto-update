@@ -7802,8 +7802,9 @@ pub fn {f}("
             prerelease: false,
             nightly: None,
         };
+        // The offline build never self-updates: even a prerelease launcher sees no update offer.
         assert!(
-            launcher_update_from(std::slice::from_ref(&release), "launcher@0.2.80-rc.1").is_some()
+            launcher_update_from(std::slice::from_ref(&release), "launcher@0.2.80-rc.1").is_none()
         );
         assert!(launcher_update_from(&[release], "launcher@0.2.80").is_none());
     }
