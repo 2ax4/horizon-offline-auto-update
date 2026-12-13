@@ -1,4 +1,4 @@
-From ca53d2d950446a36f7cbb0a9c3bfdd6fd8b13da7 Mon Sep 17 00:00:00 2001
+From 60388c22878469b61d525a767fb2495bc80cef60 Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
 Subject: [PATCH 5/9] Play the glass home button without the ownership check

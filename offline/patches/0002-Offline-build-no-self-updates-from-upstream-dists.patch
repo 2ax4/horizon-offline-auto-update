@@ -1,4 +1,4 @@
-From 6f157af059b4b36b4197834f673f3a93778c4ce6 Mon Sep 17 00:00:00 2001
+From 7103300813b9cc66004978f327ddb1910d2b4387 Mon Sep 17 00:00:00 2001
 From: ci <ci@local>
 Date: Sat, 12 Dec 2026 23:29:30 +0000
 Subject: [PATCH 2/9] Offline build: no self-updates from upstream dists
@@ -10,9 +10,21 @@ the launcher keeps reading the upstream lists for game builds but never
 offers to replace itself with an upstream launcher; offline releases are
 installed by hand from the fork's releases page.
 ---
- launcher/src/backend.rs | 42 +++++++++++++++++------------------------
- 1 file changed, 17 insertions(+), 25 deletions(-)
+ crates/horizon-release-sign/release-keys.txt |  3 ++
+ launcher/src/backend.rs                      | 42 ++++++++------------
+ 2 files changed, 20 insertions(+), 25 deletions(-)
 
+diff --git a/crates/horizon-release-sign/release-keys.txt b/crates/horizon-release-sign/release-keys.txt
+index 3dfafeded58f..5d853be93c61 100644
+--- a/crates/horizon-release-sign/release-keys.txt
++++ b/crates/horizon-release-sign/release-keys.txt
+@@ -11,3 +11,6 @@ MU4oiIQcCxkZvbwSjjXs7SySCuM6ywRQ3nGaJYZG0gw=
+ # 2026-12-06: made for GitLab's `release` environment while GitHub hid the organisation and its secret couldn't be
+ # used; held by the owner (Nikita), who keeps one backup copy once GitLab holds it.
+ m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw=
++# The offline fork (2ax4/horizon-offline-auto-update) signs its releases with its own key: the
++# fork's RELEASE_SIGNING_KEY secret, not upstream's.
++DfcWSiaD14ScBMxU0btrJMPDSspw+flKz43XoXHSsh4=
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
 index b9074d9361ce..b5ce2cf67180 100644
 --- a/launcher/src/backend.rs
