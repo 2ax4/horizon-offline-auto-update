@@ -1,5 +1,7 @@
 # CI runners
 
+GitHub runs Horizon's checks and holds its pull requests. GitLab keeps the issue and merge-request history from the days Horizon was hosted there.
+
 GitHub gives the organisation 20 hosted jobs at a time, shared by every pull request, every push to main and the
 bots. On 2026-11-03 that pool had 283–351 jobs waiting (median wait 43–55 minutes) for jobs that work 1–18
 minutes, and the bots' two small runners had 327–371 waiting. Since then (the maintainer's decision: "use everything
@@ -12,7 +14,7 @@ we have to the max") every job that can runs on our own machines, and GitHub's p
 | `playhorizon-light-1`…`-12` | playhorizon (partner's server, 8 vCPU) | `horizon-light`, `playhorizon-light` | The bots that run main's own scripts: `pr labels`, `overlap note`, `cancel-on-close`, `claim command`, `triage command`, `mojang republish`, `nightly build`'s `answer`, and `checks`' `parity-scope` |
 | `playhorizon-ci-1`, `playhorizon-ci-2` | playhorizon | `playhorizon-ci` | Nothing routed since 2026-11-03 (they took `checks` of this repository's own pull requests with the old `SELF_HOSTED_CI=all`) |
 | `playhorizon-horizon` | playhorizon | `horizon-game` | Parity ([release-flow.md](release-flow.md#the-parity-job)) |
-| `ludovics-mac-mini*` | Mac mini | `horizon-game`, `horizon-parity-main`, `horizon-release`, `horizon-nightly` | Parity, parity-main, macOS builds, releases |
+| `ludovics-mac-mini*` | Mac mini, gone since 2026-12 | `horizon-game`, `horizon-parity-main`, `horizon-release`, `horizon-nightly` | Parity, parity-main and the launcher's macOS release builds wait for a Mac; the game's macOS builds run on GitHub's `macos-15` |
 
 ludodesktop (the maintainer's desktop) runs no Horizon CI since 2026-11-17 (his decision): its runners were removed.
 playhorizon's runners are installed by `tools/ci/checks-runners.sh`. Every persistent checkout (playhorizon's, the Mac
@@ -35,8 +37,17 @@ maintainers' vanilla data.
   Not on GitHub's own runners, as the one exception: [hosted parity](#hosted-parity)'s fetch step, on Blacksmith's,
   holds the vanilla data's two secrets. It decides, signs and publishes nothing, and its token only reads.
 - **Release builds**: Linux on `ubuntu-22.04` (players' binaries must link against its older glibc; our Linux
-  machines have newer ones), Windows on `windows-latest` (no Windows machine). macOS builds already run on the Mac
-  mini.
+  machines have newer ones), Windows on `windows-latest` (no Windows machine), macOS on `macos-15` (no Mac since
+  2026-12). The game build's `exporters` and `smoke` jobs hold the vanilla data's two secrets on GitHub's
+  `ubuntu-24.04`, by [hosted parity](#hosted-parity)'s rules ([the game build's data](#the-game-builds-data)).
+
+- **Native Clippy**: `checks` lints `horizon-client --no-default-features`, `horizon-threads`, `horizon-perf-format`,
+  `horizon-perf-share` and `horizon-server` on `windows-latest` and `macos-latest`, with all targets and warnings denied.
+  These two jobs start only after Linux `verify-lint` passes, skip documentation-only pull requests and run no tests or
+  release builds. Their result feeds the required `verify` aggregate: a failure or cancellation blocks it, while a
+  skipped job passes. Main and manual runs also lint; main saves the per-OS Rust caches that pull requests read. Hosted
+  runners keep untrusted builds away from the Mac mini's game files and signing setup; their tokens are read-only.
+  The merge queue skips `verify-lint` and therefore its native jobs too; each queued pull request was already linted.
 
 ## verify on Blacksmith
 
@@ -271,6 +282,54 @@ gh workflow run parity-hosted.yml --ref <branch> -f full=true                   
   - From main's caches, the builds take seconds, or what a change touches. The cached state serves the probes'
     prebuild and the oracle results' reuse, not the selection: the plan job holds no secret, and its dependency
     lists are still to come from a hosted full run on main.
+
+### The game build's data
+
+`.github/workflows/game-build.yml` (the Nightly's builds) needs the data twice: `exporters` compiles our exporter
+classes against the pinned jars, and `smoke` prepares resources for the Linux build's 1500-frame smoke run. Both run on
+GitHub's own `ubuntu-24.04`, not Blacksmith's, and take the data by the rules above, as the fuzzer's workflow does:
+
+- **Same access.** `plan` asks whether the secrets are set and resolves the default branch's commit (hosted parity's
+  steps, line for line), then checks through the API, by SHA, that the commit to build is main's or one a
+  `dry-run/*` branch holds (what `tools/ci/nightly.py` builds: a Nightly of this repository never holds a merge
+  request's head). Anything else, or no secrets, fails the plan, and nothing is built. The secrets reach the build only
+  from `nightly-build.yml`, by name; the one step that holds them is hosted parity's fetch step, line for line, and
+  the runner has only the JDK's pinned action before it and the checkout right after it.
+- **No cache, no Cargo.** Neither job restores or saves a cache entry. `horizon-prepare` is built by `preparer`, with
+  no secret and no data; `smoke` runs the Linux archive's own. The built commit's preparer, game and Python tools
+  run beside the data, as in hosted parity.
+- **What leaves the runner.** `exporters` uploads only our classes and their manifest (anything else fails the job);
+  `smoke` uploads `smoke-test.json`.
+
+`tests/test_ci_parity_fuzz.py` pins all of it.
+
+### The fuzzer's workflow
+
+`.github/workflows/parity-fuzz.yml` runs the scenario fuzzer (docs/parity-workflow.md, "Fuzzing scenarios") on the same
+runners, started by hand only (`gh workflow run parity-fuzz.yml --ref <branch> -f family=commands -f seed=1 -f count=200
+-f runners=2` for a wide search, or `-f seeds=1017,1325 -f shrink_rounds=4` for those seeds again, one slice each,
+shrunk). It takes the data by the rules above and adds none:
+
+- **Same access.** Only a commit on a branch of this repository; the fetch script comes from the default branch's
+  commit; the one step that holds a secret is hosted parity's fetch step, line for line, and ends before the first
+  checkout. It is a copy, not a shared step: an action or a reusable workflow would be one more file whose ref a
+  run has to trust. `tests/test_ci_parity_fuzz.py` compares the two files instead, so a change to one that is not
+  made in the other fails. Without the secrets the plan job fails: no green run that fuzzed nothing.
+- **No cache.** No job restores or saves a cache entry, and the file says `cache-mode: none` for a cache service
+  that honours it. A hand start may write to its branch's cache scope, so an entry restored before the step with a
+  secret could be one the same run's build job wrote. Each fuzz job therefore downloads the dataset and prepares
+  the resources itself; the sealed entries stay hosted parity's.
+- **No Cargo beside the data.** The game and the preparer (`horizon-prepare`) are built once, in a job with no
+  secret, no data and no cache. The fuzz jobs run those two programs (`HORIZON_PREPARE_BINARY` tells
+  `tools/ci/vanilla-data.sh` to use the built preparer), so no build script of the tested commit runs on a runner
+  that holds the data. The tested commit's game, preparer and Python tools do run there, as in hosted parity.
+- **What leaves the runner.** Each fuzz job uploads a folder made new after its slices ended: each slice's output,
+  and `found.json` and `report.json` (compared values and commands, as hosted parity's logs) parsed as JSON and
+  written again. Only regular files are read, through no link (`staged` in `tools/parity_fuzz_probe.py`). A
+  step that runs only when the slices step ran checks that folder against the exact names the slices step
+  writes, and against the digest the slices step gives as its output once it has staged (also when it then fails for a lost slice); the upload runs only when that check passed and found results, so never a folder the slices step did not finish. The summary job uploads its merged
+  table. All are kept 3 days.
+- **Cost.** One 16-vCPU runner per 8 slices, plus one for the build.
 
 ## Which jobs, and when
 

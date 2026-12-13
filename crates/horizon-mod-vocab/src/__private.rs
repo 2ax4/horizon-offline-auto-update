@@ -220,6 +220,11 @@ pub mod built {
             biome,
         }
     }
+    /// What a mod may still create of its dynamic textures, constructed by the game and only read
+    /// by mods.
+    pub fn dynamic_texture_budget(images: u32, bytes: u64) -> crate::DynamicTextureBudget {
+        crate::DynamicTextureBudget { images, bytes }
+    }
     /// The loaded client surface snapshot, constructed by the game and only read by mods.
     pub fn surface_column(
         height: i32,
@@ -298,6 +303,45 @@ pub mod built {
             speed,
             paused,
             ended,
+        }
+    }
+    /// The session's recording status, constructed by the game and only read by mods.
+    pub fn recording_status(
+        active: bool,
+        recording: String,
+        elapsed_ms: u64,
+        bytes: u64,
+        failed: bool,
+        finalizing: bool,
+    ) -> crate::RecordingStatus {
+        crate::RecordingStatus {
+            active,
+            recording,
+            elapsed_ms,
+            bytes,
+            failed,
+            finalizing,
+        }
+    }
+
+    /// A saved recording as `recordings` lists it, constructed by the game and only read by mods.
+    pub fn recording_info(
+        id: String,
+        name: String,
+        duration_ms: u32,
+        [size, date]: [u64; 2],
+        [server, version]: [String; 2],
+        singleplayer: bool,
+    ) -> crate::RecordingInfo {
+        crate::RecordingInfo {
+            id,
+            name,
+            duration_ms,
+            size,
+            date,
+            server,
+            version,
+            singleplayer,
         }
     }
     /// The mod export's status snapshot, constructed by the game.
@@ -766,5 +810,9 @@ pub fn fluid_state(
 
 #[path = "__private/ingredient_parser.rs"]
 pub mod ingredient_parser;
+
+#[doc(hidden)]
+#[path = "__private/render_registrations.rs"]
+pub mod render_registrations;
 
 include!(concat!(env!("OUT_DIR"), "/mod_api_exports_private.rs"));

@@ -1221,6 +1221,7 @@ impl Launcher {
         let field = base
             .id(SharedString::from(format!("field-{f:?}")))
             .track_focus(&handle)
+            .child(crate::pad_nav::field(&handle))
             .w(px(width))
             .cursor_text()
             .child(line_edit::content(

@@ -957,6 +957,9 @@ enum Cmd {
         #[arg(long)]
         check: bool,
     },
+    /// Drop Horizon's saved releases and registry lists (and a damaged roles file), then fetch
+    /// them again. This lowers the rollback floor to what the hosts serve now
+    DistReset,
     /// Linux: put Horizon in the applications menu (an entry and the icon, under
     /// $XDG_DATA_HOME), or take it out with --remove
     DesktopEntry {
@@ -1363,6 +1366,8 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
         } => {
             native_permission(trust_native_code)?;
             native_mods::mixins_from_source(mixins_from_source);
+            // One refreshed snapshot of the lists for the whole command, as the app's builds.
+            let _lists = native_mods::Operation::start();
             if catalog {
                 let discovered =
                     native_mods::pinned_catalog_with_modules(&folder.expect("required by clap"))?;
@@ -1837,6 +1842,16 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
             }
         }
         Cmd::Update { check } => update(check, as_json)?,
+        Cmd::DistReset => {
+            eprintln!(
+                "Dropping Horizon's saved update lists: the launcher accepts the lists its hosts \
+                serve now, even ones older than those it had."
+            );
+            horizon_launcher::dist::reset()?;
+            horizon_launcher::dist::refresh()?;
+            horizon_launcher::dist::snapshot()?.releases()?;
+            println!("Horizon's update lists were fetched again.");
+        }
         Cmd::BugReport { text, log } => {
             if let Some(note) = old_launcher_note() {
                 eprintln!("{note}");
@@ -2702,9 +2717,13 @@ fn mods(action: ModsCmd, as_json: bool) -> Result<(), String> {
                 return Ok(());
             }
             if p.kind == Kind::Modpack {
-                let folder = modpacks::ports_dir().join("downloads");
-                let file =
-                    installed::fetch_modpack(&*source, &p, &folder, &progress(p.title.clone()))?;
+                let folder = modpacks::downloads()?;
+                let file = installed::fetch_modpack(
+                    &*source,
+                    &p,
+                    folder.path(),
+                    &progress(p.title.clone()),
+                )?;
                 let log = &|line: String| eprintln!("{line}");
                 let resources = backend::resolve_version(None)
                     .ok()
