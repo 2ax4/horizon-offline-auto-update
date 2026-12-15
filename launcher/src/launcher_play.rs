@@ -889,8 +889,8 @@ impl Launcher {
         let offline: Vec<String> = self
             .players()
             .into_iter()
-            .filter(|(who, _, _)| !matches!(who, account::Player::Microsoft(_)))
-            .map(|(_, name, _)| name)
+            .filter(|row| !matches!(row.uuid, account::Player::Microsoft(_)))
+            .map(|row| row.name)
             .collect();
         self.profile_heads
             .request(&self.accounts.accounts, &offline, resources, &self.tx);
