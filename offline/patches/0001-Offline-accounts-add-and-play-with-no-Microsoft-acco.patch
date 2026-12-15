@@ -1130,7 +1130,7 @@ index 3b6c7d0..4a527e1 100644
  mod switch;
  pub use switch::{switch, unkept, Plays, Unkept};
 diff --git a/launcher/src/launcher_play.rs b/launcher/src/launcher_play.rs
-index 6226987..c1d1b60 100644
+index 6226987..f07c7800 100644
 --- a/launcher/src/launcher_play.rs
 +++ b/launcher/src/launcher_play.rs
 @@ -885,8 +885,15 @@ impl Launcher {
@@ -1141,8 +1141,8 @@ index 6226987..c1d1b60 100644
 +        let offline: Vec<String> = self
 +            .players()
 +            .into_iter()
-+            .filter(|(who, _, _)| !matches!(who, account::Player::Microsoft(_)))
-+            .map(|(_, name, _)| name)
++            .filter(|row| !matches!(row.uuid, account::Player::Microsoft(_)))
++            .map(|row| row.name)
 +            .collect();
          self.profile_heads
 -            .request(&self.accounts.accounts, resources, &self.tx);
