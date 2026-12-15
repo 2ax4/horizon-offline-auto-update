@@ -1,4 +1,5 @@
 //! The owner gate in the window (`horizon_launcher::account::launch`): the screen that asks for a
+//! Microsoft account that owns Minecraft: Java Edition.
 use super::*;
 
 impl Launcher {
@@ -7,7 +8,6 @@ impl Launcher {
             && (self.owner == Some(false) || sign_in_preview())
             && self.owner_screen_open
             && !self.asking_consent()
-            && self.opening.is_none()
     }
 
     /// Opens the screen and starts the sign-in on it; a sign-in already under way (its code on

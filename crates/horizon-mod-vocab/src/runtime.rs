@@ -192,6 +192,16 @@ pub(crate) fn listened(hook: generated::HookId) -> bool {
     installed().is_some_and(|installed| installed.subscribers.contains_any(hook as usize))
 }
 
+pub(crate) fn listening_mods(hook: generated::HookId) -> Vec<&'static str> {
+    installed().map_or_else(Vec::new, |installed| {
+        installed
+            .subscribers
+            .indices(hook as usize)
+            .map(|index| installed.mods[index].id)
+            .collect()
+    })
+}
+
 pub(crate) fn enabled_listened(hook: generated::HookId) -> bool {
     installed().is_some_and(|installed| {
         installed
@@ -209,8 +219,8 @@ pub(crate) fn set_mod_enabled(id: &str, on: bool) -> bool {
     let mut found = false;
     for (entry, disabled) in installed.mods.iter().zip(&*installed.disabled) {
         if entry.id == id {
-            if disabled.swap(!on, std::sync::atomic::Ordering::Relaxed) == on {
-                MODS_SWITCHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if disabled.swap(!on, std::sync::atomic::Ordering::Release) == on {
+                MODS_SWITCHED.fetch_add(1, std::sync::atomic::Ordering::Release);
                 if !on {
                     horizon_mod_runtime::water_tickets::remove_owner(id);
                 }
@@ -227,7 +237,7 @@ static MODS_SWITCHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 
 /// The count of mod switches so far.
 pub(crate) fn mods_switched() -> u64 {
-    MODS_SWITCHED.load(std::sync::atomic::Ordering::Relaxed)
+    MODS_SWITCHED.load(std::sync::atomic::Ordering::Acquire)
 }
 
 /// Whether an installed mod subscribes to an injected hook.
