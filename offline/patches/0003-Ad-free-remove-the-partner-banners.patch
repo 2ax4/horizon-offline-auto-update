@@ -1,23 +1,23 @@
-From 3bfd318221055ae8939ba17d2ae53ebfb294a587 Mon Sep 17 00:00:00 2001
+From f1f161c4011493dc12cf529f47d252a65cb49efc Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
-Date: Mon, 16 Nov 2026 11:44:12 +0000
-Subject: [PATCH 3/9] Ad-free: remove the partner banners
+Date: Tue, 15 Dec 2026 14:37:26 +0000
+Subject: [PATCH] Ad-free: remove the partner banners
 
 ---
  launcher/src/backend/settings.rs |  7 ------
  launcher/src/blocks_chrome.rs    | 28 ---------------------
  launcher/src/frame.rs            | 21 ----------------
  launcher/src/glass_servers.rs    | 43 --------------------------------
- launcher/src/launcher_setup.rs   | 24 ------------------
+ launcher/src/launcher_setup.rs   | 27 --------------------
  launcher/src/main.rs             |  1 -
  launcher/src/servers_page.rs     | 31 +++--------------------
- 7 files changed, 4 insertions(+), 151 deletions(-)
+ 7 files changed, 4 insertions(+), 154 deletions(-)
 
 diff --git a/launcher/src/backend/settings.rs b/launcher/src/backend/settings.rs
-index 9aab54dbed4e..0dad8cb18250 100644
+index a373c20..8c30f45 100644
 --- a/launcher/src/backend/settings.rs
 +++ b/launcher/src/backend/settings.rs
-@@ -126,13 +126,6 @@ pub struct Settings {
+@@ -123,13 +123,6 @@ pub struct Settings {
      /// one now (the owner gate's screen).
      #[serde(default)]
      pub owner_notice_seen: bool,
@@ -32,7 +32,7 @@ index 9aab54dbed4e..0dad8cb18250 100644
      #[serde(default)]
      pub while_playing: WhilePlaying,
 diff --git a/launcher/src/blocks_chrome.rs b/launcher/src/blocks_chrome.rs
-index 82754e7ee70a..46da6060f50f 100644
+index 8cd0ad8..0a3ce00 100644
 --- a/launcher/src/blocks_chrome.rs
 +++ b/launcher/src/blocks_chrome.rs
 @@ -310,34 +310,6 @@ impl Launcher {
@@ -71,10 +71,10 @@ index 82754e7ee70a..46da6060f50f 100644
              foot = foot.child(link(
                  "sponsor",
 diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
-index 314d58d42a9a..cab6dc1a6d13 100644
+index 1f6f610..25988a3 100644
 --- a/launcher/src/frame.rs
 +++ b/launcher/src/frame.rs
-@@ -680,27 +680,6 @@ impl Launcher {
+@@ -694,27 +694,6 @@ impl Launcher {
          };
          if open {
              foot = foot.children(self.rail_update_card(soft, cx));
@@ -103,10 +103,10 @@ index 314d58d42a9a..cab6dc1a6d13 100644
  
          // Discord keeps its own blurple in every theme, as the icon at rest and the fill under the
 diff --git a/launcher/src/glass_servers.rs b/launcher/src/glass_servers.rs
-index fc72b2869824..0b7d6d051a3e 100644
+index 1539cac..7e976ab 100644
 --- a/launcher/src/glass_servers.rs
 +++ b/launcher/src/glass_servers.rs
-@@ -66,9 +66,6 @@ impl Launcher {
+@@ -68,9 +68,6 @@ impl Launcher {
                  .child(main.flex_1().min_w_0())
                  .child(side),
          );
@@ -116,7 +116,7 @@ index fc72b2869824..0b7d6d051a3e 100644
          if let Some(dir) = &open {
              page = page.child(self.glass_server_tabs(dir, &status, cx));
          }
-@@ -806,46 +803,6 @@ impl Launcher {
+@@ -804,46 +801,6 @@ impl Launcher {
                  d.child(self.internet_invites(port_of(self), cx).relative())
              })
      }
@@ -164,34 +164,37 @@ index fc72b2869824..0b7d6d051a3e 100644
  
  /// The open server's port.
 diff --git a/launcher/src/launcher_setup.rs b/launcher/src/launcher_setup.rs
-index 47c05b67e9d3..77b8e79c118f 100644
+index f4a127b..a8b82a5 100644
 --- a/launcher/src/launcher_setup.rs
 +++ b/launcher/src/launcher_setup.rs
-@@ -25,30 +25,6 @@ impl Launcher {
+@@ -25,33 +25,6 @@ impl Launcher {
              }
          })
          .detach();
 -        // Counts the time a partner banner is on screen, until it may be hidden.
--        cx.spawn(async move |this, cx| loop {
--            cx.background_executor()
--                .timer(Duration::from_secs(10))
--                .await;
--            let counting = this.update(cx, |this, cx| {
--                let s = &mut this.settings;
--                if s.partner_hidden || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
--                    return false;
+-        cx.spawn(async move |this, cx| {
+-            loop {
+-                cx.background_executor()
+-                    .timer(Duration::from_secs(10))
+-                    .await;
+-                let counting = this.update(cx, |this, cx| {
+-                    let s = &mut this.settings;
+-                    if s.partner_hidden || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
+-                        return false;
+-                    }
+-                    // On screen on every page: the card in the sidebar, the banner on Servers.
+-                    s.partner_seen_secs += 10;
+-                    if s.partner_seen_secs % 60 == 0
+-                        || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE
+-                    {
+-                        this.save_settings();
+-                        cx.notify();
+-                    }
+-                    true
+-                });
+-                if !matches!(counting, Ok(true)) {
+-                    break;
 -                }
--                // On screen on every page: the card in the sidebar, the banner on Servers.
--                s.partner_seen_secs += 10;
--                if s.partner_seen_secs % 60 == 0 || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE
--                {
--                    this.save_settings();
--                    cx.notify();
--                }
--                true
--            });
--            if !matches!(counting, Ok(true)) {
--                break;
 -            }
 -        })
 -        .detach();
@@ -199,7 +202,7 @@ index 47c05b67e9d3..77b8e79c118f 100644
          if migration_error.is_some() {
              settings.instance_versions_migrated = false;
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index 3e353eb8221e..e8f1a9375d00 100644
+index 7053921..7f3b853 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
 @@ -79,7 +79,6 @@ mod notes_cache;
@@ -211,10 +214,10 @@ index 3e353eb8221e..e8f1a9375d00 100644
  mod picture_cache;
  mod plate;
 diff --git a/launcher/src/servers_page.rs b/launcher/src/servers_page.rs
-index 8918e7dc630b..c27e6a3e7aa8 100644
+index 3bb1f00..5994faa 100644
 --- a/launcher/src/servers_page.rs
 +++ b/launcher/src/servers_page.rs
-@@ -1486,34 +1486,11 @@ impl Launcher {
+@@ -1454,34 +1454,11 @@ impl Launcher {
          {
              page = page.child(self.problem_notice(p, cx));
          }
@@ -252,7 +255,7 @@ index 8918e7dc630b..c27e6a3e7aa8 100644
          }
          let mut list = div().flex().flex_col().border_t_1().border_color(t.rule);
          for (i, e) in self.servers.list.clone().into_iter().enumerate() {
-@@ -1559,7 +1536,7 @@ impl Launcher {
+@@ -1527,7 +1504,7 @@ impl Launcher {
                  &t,
              ));
          }
