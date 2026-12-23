@@ -109,34 +109,58 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
+            # The runner colors cargo's output: strip the ANSI codes so every
+            # parser below (and every human reader of the summary) sees plain text
+            sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g' test.log > test-plain.log
+            n_errors=$(grep -cE '^error(\[E[0-9]+\])?: ' test-plain.log || true)
+            n_failed=$(grep -cE '^test .* FAILED' test-plain.log || true)
             {
               echo "### cargo test failed (exit $status) on ${{ matrix.name }}"
               echo
+              echo "- compile errors: **${n_errors:-0}**, failed tests: **${n_failed:-0}**"
+              echo
+              if [ "${n_errors:-0}" -gt 0 ]; then
+                echo "<details open><summary>Why it does not compile — every rustc error block, with the code it points at</summary>"
+                echo
+                echo '```'
+                awk '/^error/{f=1} f{print} f && /^$/{f=0}' test-plain.log | head -400
+                echo '```'
+                echo '</details>'
+                echo
+              fi
               echo "<details open><summary>Which tests failed</summary>"
               echo
               echo '```'
-              grep -E '^test .* FAILED$|^error(\[E[0-9]+\])?: |^error: could not compile' test.log | sort -u | head -40
+              grep -E '^test .* FAILED|^error(\[E[0-9]+\])?: |^error: could not compile' test-plain.log | sort -u | head -40
               echo '```'
               echo '</details>'
               echo
               echo "<details open><summary>Full failure report — the panic messages say exactly what broke</summary>"
               echo
               echo '```'
-              sed -n '/^failures:$/,/^test result:/p' test.log | head -300
+              sed -n '/^failures:$/,/^test result:/p' test-plain.log | head -300
               echo '```'
               echo '</details>'
               echo
               echo "<details><summary>Last 120 lines of the whole test log</summary>"
               echo
               echo '```'
-              tail -120 test.log
+              tail -120 test-plain.log
               echo '```'
               echo '</details>'
             } >> "$GITHUB_STEP_SUMMARY"
             # || true: a no-match grep must not abort under pipefail before exit "$status"
-            grep -E '^test .* FAILED$|^error(\[E[0-9]+\])?: ' test.log | sort -u | head -10 \
+            # Pin every compile error onto the exact source line in the UI
+            awk '/^error/{inb=1; head=$0; loc=""} inb && loc=="" && /--> /{line=$0; sub(/.*--> /,"",line); gsub(/[ \t\r]/,"",line); loc=line} inb && /^$/{if(loc!="") print head "\t" loc; inb=0; loc=""} END{if(inb && loc!="") print head "\t" loc}' test-plain.log | head -10 \
+              | while IFS="$(printf '\t')" read -r head loc; do
+                  path=${loc//\\//}; path=${loc%%:*}; rest=${loc#*:}
+                  ln=${rest%%:*}; col=${rest#*:}; col=${col%%:*}
+                  [ -f "$path" ] || path="launcher/$path"
+                  echo "::error file=$path,line=$ln,col=$col,title=$(printf '%s' "$head" | cut -c1-72)::$(printf '%s' "$head" | cut -c1-200) ($loc)"
+                done || true
+            grep -E '^test .* FAILED' test-plain.log | sort -u | head -10 \
               | while IFS= read -r line; do echo "::error title=cargo test (${{ matrix.name }})::${line}"; done || true
-            grep -A 3 'panicked at ' test.log | grep -v '^--$' | sort -u | head -20 \
+            grep -A 3 'panicked at ' test-plain.log | grep -v '^--$' | sort -u | head -20 \
               | while IFS= read -r line; do echo "::error title=panic detail (${{ matrix.name }})::$(printf '%s' "$line" | head -c 250)"; done || true
           fi
           exit "$status"
@@ -156,20 +180,31 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
+            sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g' build.log > build-plain.log
             {
               echo "### cargo build failed (exit $status) on ${{ matrix.name }}"
               echo
+              echo "<details open><summary>Why it does not compile — every rustc error block, with the code it points at</summary>"
+              echo
               echo '```'
-              grep -E '^error(\[E[0-9]+\])?: |^error: could not compile' -A 5 build.log | head -150
+              awk '/^error/{f=1} f{print} f && /^$/{f=0}' build-plain.log | head -400
               echo '```'
+              echo '</details>'
               echo
               echo "<details><summary>Last 100 lines of the build log</summary>"
               echo
               echo '```'
-              tail -100 build.log
+              tail -100 build-plain.log
               echo '```'
               echo '</details>'
             } >> "$GITHUB_STEP_SUMMARY"
+            awk '/^error/{inb=1; head=$0; loc=""} inb && loc=="" && /--> /{line=$0; sub(/.*--> /,"",line); gsub(/[ \t\r]/,"",line); loc=line} inb && /^$/{if(loc!="") print head "\t" loc; inb=0; loc=""} END{if(inb && loc!="") print head "\t" loc}' build-plain.log | head -10 \
+              | while IFS="$(printf '\t')" read -r head loc; do
+                  path=${loc//\\//}; path=${loc%%:*}; rest=${loc#*:}
+                  ln=${rest%%:*}; col=${rest#*:}; col=${col%%:*}
+                  [ -f "$path" ] || path="launcher/$path"
+                  echo "::error file=$path,line=$ln,col=$col,title=$(printf '%s' "$head" | cut -c1-72)::$(printf '%s' "$head" | cut -c1-200) ($loc)"
+                done || true
           fi
           exit "$status"
 
@@ -347,20 +382,31 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
+            sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g' build.log > build-plain.log
             {
               echo "### cargo build failed (exit $status) on macos-arm64"
               echo
+              echo "<details open><summary>Why it does not compile — every rustc error block, with the code it points at</summary>"
+              echo
               echo '```'
-              grep -E '^error(\[E[0-9]+\])?: |^error: could not compile' -A 5 build.log | head -150
+              awk '/^error/{f=1} f{print} f && /^$/{f=0}' build-plain.log | head -400
               echo '```'
+              echo '</details>'
               echo
               echo "<details><summary>Last 100 lines of the build log</summary>"
               echo
               echo '```'
-              tail -100 build.log
+              tail -100 build-plain.log
               echo '```'
               echo '</details>'
             } >> "$GITHUB_STEP_SUMMARY"
+            awk '/^error/{inb=1; head=$0; loc=""} inb && loc=="" && /--> /{line=$0; sub(/.*--> /,"",line); gsub(/[ \t\r]/,"",line); loc=line} inb && /^$/{if(loc!="") print head "\t" loc; inb=0; loc=""} END{if(inb && loc!="") print head "\t" loc}' build-plain.log | head -10 \
+              | while IFS="$(printf '\t')" read -r head loc; do
+                  path=${loc//\\//}; path=${loc%%:*}; rest=${loc#*:}
+                  ln=${rest%%:*}; col=${rest#*:}; col=${col%%:*}
+                  [ -f "$path" ] || path="launcher/$path"
+                  echo "::error file=$path,line=$ln,col=$col,title=$(printf '%s' "$head" | cut -c1-72)::$(printf '%s' "$head" | cut -c1-200) ($loc)"
+                done || true
           fi
           exit "$status"
 

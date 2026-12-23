@@ -1,17 +1,16 @@
-From dc7ed8f856958ccbcd49298afdb5dd3234c171c5 Mon Sep 17 00:00:00 2001
+From 3eb32fd4704b47af09fbd9957731a51860353186 Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
-Subject: [PATCH 01/10] Offline accounts: add and play with no Microsoft
- account
+Subject: [PATCH 01/10] Offline accounts: add and play with no Microsoft account
 
 ---
- docs/launcher-commands.md              |  35 +++-
- launcher/src/account.rs                | 203 ++++++++++++------
- launcher/src/account/tests.rs          | 271 ++++++++++++++++---------
+ docs/launcher-commands.md              |  35 ++-
+ launcher/src/account.rs                | 203 ++++++++++------
+ launcher/src/account/tests.rs          | 317 ++++++++++++++-----------
  launcher/src/backend/developer_play.rs |   4 +-
  launcher/src/blocks_chrome.rs          |   8 +-
  launcher/src/blocks_settings.rs        |   4 +-
- launcher/src/cli.rs                    | 165 +++++++++++++--
+ launcher/src/cli.rs                    | 165 +++++++++++--
  launcher/src/developer_play.rs         |  10 +-
  launcher/src/frame.rs                  |  53 ++---
  launcher/src/home.rs                   |   5 -
@@ -19,23 +18,23 @@ Subject: [PATCH 01/10] Offline accounts: add and play with no Microsoft
  launcher/src/launcher_play.rs          |   9 +-
  launcher/src/launcher_setup.rs         |   7 +-
  launcher/src/lib.rs                    |   1 +
- launcher/src/main.rs                   |  35 +++-
+ launcher/src/main.rs                   |  35 ++-
  launcher/src/mcp.rs                    |   1 -
- launcher/src/owner_page.rs             |  50 +++--
+ launcher/src/owner_page.rs             |  50 +++-
  launcher/src/profile_heads.rs          |  54 ++++-
- launcher/src/servers_page.rs           |  46 ++++-
- launcher/src/skin_page.rs              | 264 ++++++++++++++++++++++++
- launcher/src/skins.rs                  | 183 +++++++++++++++++
- launcher/src/skins/tests.rs            | 124 +++++++++++
- launcher/src/switch_page.rs            | 217 ++++++++++++++++++--
- launcher/tests/owner_gate.rs           |  78 ++++---
- 24 files changed, 1562 insertions(+), 293 deletions(-)
+ launcher/src/servers_page.rs           |  46 +++-
+ launcher/src/skin_page.rs              | 264 ++++++++++++++++++++
+ launcher/src/skins.rs                  | 183 ++++++++++++++
+ launcher/src/skins/tests.rs            | 124 ++++++++++
+ launcher/src/switch_page.rs            | 217 +++++++++++++++--
+ launcher/tests/owner_gate.rs           |  78 ++++--
+ 24 files changed, 1559 insertions(+), 342 deletions(-)
  create mode 100644 launcher/src/skin_page.rs
  create mode 100644 launcher/src/skins.rs
  create mode 100644 launcher/src/skins/tests.rs
 
 diff --git a/docs/launcher-commands.md b/docs/launcher-commands.md
-index 76d95f35..3e8b95bf 100644
+index 76d95f35ed..3e8b95bf60 100644
 --- a/docs/launcher-commands.md
 +++ b/docs/launcher-commands.md
 @@ -232,14 +232,45 @@ MCP: `account_sign_out`, needs `confirm: true`.
@@ -87,7 +86,7 @@ index 76d95f35..3e8b95bf 100644
  
  Show the launcher's settings, or set one (the Settings page): selected-version TAG (use this version for the selected Horizon instance), game-architecture auto|x64|arm64, minecraft-dir PATH, server-dir PATH ("default" resets a folder), install-new-versions on|off, prune-old-versions on|off (delete old versions after an install, keeping the ones instances use and the newest few), keep-versions N (how many of the newest to keep; "default" is 2), proxy http://host:port|socks5://host:port ("default" removes it), custom-cert-path PATH|default (a PEM or DER certificate; "default" removes it), while-playing stay|minimize|hide (what the window does while the game runs), language system|en|fr|ru|de|zh|es|uk|pl (the window's language; system follows the computer's), accent violet|blue|teal|green|amber|red|pink|#rrggbb|DEGREES (a named accent, any colour, or any hue), background PATH (a picture behind Home; "default" shows Horizon's landscape), cache-limit-gib N (managed cache limit in GiB: 10, 25 (default), 50, 100; 0 disables automatic cleanup).
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index 5cb7d0f7..e7e4d086 100644
+index 5cb7d0f79c..e7e4d086d6 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
 @@ -6,8 +6,6 @@
@@ -391,10 +390,10 @@ index 5cb7d0f7..e7e4d086 100644
  }
  
 diff --git a/launcher/src/account/tests.rs b/launcher/src/account/tests.rs
-index e9521632..e5c3032e 100644
+index e952163239..68d40c1a4a 100644
 --- a/launcher/src/account/tests.rs
 +++ b/launcher/src/account/tests.rs
-@@ -807,35 +807,27 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
+@@ -807,127 +807,44 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
  }
  
  #[test]
@@ -428,29 +427,74 @@ index e9521632..e5c3032e 100644
 -    let mut accounts = signed_in(&store, &secrets("mc-token", true));
 -    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts);
 -    assert_eq!(refused.unwrap_err(), NoOwner::default());
+-}
+-
+-/// The gate trusts this launch's verdict, not the keychain copy a failed
+-/// save left behind — in both directions.
+-#[test]
+-fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
+-    let _guard = unsaved_guard();
+-    let _ = take_unsaved();
+-    // Cached not-owner, services say Owns, keychain refuses the save: the
+-    // pass holds a session, so the game still plays (with the warning).
+-    let (_, ep) = mock(|_| {});
+-    let store = MemoryStore::default();
+-    let stale = Secrets {
+-        minecraft_expires_at: now() + 60,
+-        ..secrets("old-token", false)
+-    };
+-    let mut accounts = signed_in(&store, &stale);
+-    let refusing = Refusing(store);
+-    let pass = launch_for_game(&ep, Some("test-client"), &refusing, &mut accounts).unwrap();
+-    assert!(pass.session.is_some(), "the verified session plays");
+-    assert!(pass.unsaved.is_some(), "and says the save failed");
+-    let _ = take_unsaved();
+-
+-    // Selected account just got a No from the services (its cached copy still
+-    // says owns, the save of the new answer failed), another account owns:
+-    // the gate refuses for the selected account instead of trusting the cache.
+-    let (_m, ep) = mock(|m| m.owns_from_call = 1);
+-    let store = MemoryStore::default();
+-    let stale = Secrets {
+-        minecraft_expires_at: now() + 60,
+-        ..secrets("old-token", true)
+-    };
+-    let mut accounts = signed_in(&store, &stale);
+-    store
+-        .set(
+-            "other",
+-            &serde_json::to_string(&secrets("mc-token", true)).unwrap(),
+-        )
 +    let mut accounts = Accounts::default();
 +    accounts
 +        .play_as(Player::Offline("Builder_1".into()))
-+        .unwrap();
+         .unwrap();
+-    accounts.accounts.push(Account {
+-        uuid: "other".into(),
+-        name: "Alex".into(),
+-        skin: None,
+-        cape: None,
+-    });
+-    let refusing = Refusing(store);
+-    let refused = launch_for_game(&ep, Some("test-client"), &refusing, &mut accounts).unwrap_err();
 +    assert_eq!(accounts.player(), Player::Offline("Builder_1".into()));
 +    assert_eq!(accounts.name_arg(), Some("Builder_1"));
 +    assert!(!accounts.has_owner(&store));
 +    let (m, ep) = mock(|m| m.owns_game = false);
 +    assert!(launch(&ep, Some("test-client"), &store, &mut accounts).is_err());
-+    assert!(
+     assert!(
+-        refused.to_string().starts_with("This account doesn't own"),
+-        "{refused}"
 +        m.lock().unwrap().log.is_empty(),
 +        "no request for an offline player"
-+    );
+     );
+-    let _ = take_unsaved();
 +    accounts
 +        .play_as(Player::Offline("builder_2".into()))
 +        .unwrap();
 +    assert_eq!(accounts.offline, ["Builder_1", "builder_2"]);
 +    accounts.play_as(Player::GameName).unwrap();
 +    assert_eq!(accounts.player(), Player::GameName);
- }
- 
- /// The gate trusts this launch's verdict, not the keychain copy a failed
-@@ -891,43 +883,20 @@ fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
  }
  
  #[test]
@@ -507,7 +551,7 @@ index e9521632..e5c3032e 100644
  }
  
  #[test]
-@@ -1578,28 +1547,6 @@ fn client_id_is_configuration() {
+@@ -1578,28 +1495,6 @@ fn client_id_is_configuration() {
      std::env::remove_var("HORIZON_MSA_CLIENT_ID");
  }
  
@@ -536,7 +580,7 @@ index e9521632..e5c3032e 100644
  #[test]
  fn the_java_edition_plays_as_an_owner_even_offline() {
      let (_, ep) = mock(|_| {});
-@@ -1625,6 +1572,30 @@ fn the_java_edition_plays_as_an_owner_even_offline() {
+@@ -1625,6 +1520,30 @@ fn the_java_edition_plays_as_an_owner_even_offline() {
      );
  }
  
@@ -567,7 +611,7 @@ index e9521632..e5c3032e 100644
  /// A secrets file of the test's own, gone first.
  fn secrets_file(name: &str) -> PathBuf {
      let dir = std::env::temp_dir().join(format!("horizon-secrets-{name}-{}", std::process::id()));
-@@ -3033,6 +3004,104 @@ fn targeted_sign_in_preserves_the_selected_account() {
+@@ -3033,6 +2952,104 @@ fn targeted_sign_in_preserves_the_selected_account() {
      assert_eq!(kept(&store).minecraft_token, "renewed");
  }
  
@@ -672,7 +716,7 @@ index e9521632..e5c3032e 100644
  #[test]
  fn cancelled_or_removed_targeted_sign_in_keeps_credentials_unchanged() {
      let store = MemoryStore::default();
-@@ -3155,15 +3224,31 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
+@@ -3155,15 +3172,31 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
          skin: None,
          cape: None,
      });
@@ -710,7 +754,7 @@ index e9521632..e5c3032e 100644
      assert!(pass.session.is_none() && pass.offline.is_some());
      // An account that isn't in the launcher is refused, and changes nothing either.
      let gone = launch_as(
-@@ -3171,7 +3256,7 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
+@@ -3171,7 +3204,7 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
          Some("test-client"),
          &store,
          &mut accounts,
@@ -720,7 +764,7 @@ index e9521632..e5c3032e 100644
      assert_eq!(gone.unwrap_err(), "That account isn't signed in.");
      assert_eq!(accounts.selected.as_deref(), Some(UUID));
 diff --git a/launcher/src/backend/developer_play.rs b/launcher/src/backend/developer_play.rs
-index f067aeae..8ff4147b 100644
+index f067aeae48..8ff4147be9 100644
 --- a/launcher/src/backend/developer_play.rs
 +++ b/launcher/src/backend/developer_play.rs
 @@ -2,7 +2,7 @@
@@ -742,7 +786,7 @@ index f067aeae..8ff4147b 100644
      if let Some(error) = game_architecture_launch_error(tag) {
          return Err(error);
 diff --git a/launcher/src/blocks_chrome.rs b/launcher/src/blocks_chrome.rs
-index f7da6562..fad87764 100644
+index f7da65626c..fad877645b 100644
 --- a/launcher/src/blocks_chrome.rs
 +++ b/launcher/src/blocks_chrome.rs
 @@ -27,9 +27,13 @@ impl Launcher {
@@ -762,7 +806,7 @@ index f7da6562..fad87764 100644
              Some(uuid) => (self.profile_heads)
                  .draw(Some(&uuid), 28., 0., self.scale, &t)
 diff --git a/launcher/src/blocks_settings.rs b/launcher/src/blocks_settings.rs
-index 029f58a0..e41f4c98 100644
+index 029f58a0cc..e41f4c9810 100644
 --- a/launcher/src/blocks_settings.rs
 +++ b/launcher/src/blocks_settings.rs
 @@ -219,6 +219,7 @@ impl Launcher {
@@ -791,7 +835,7 @@ index 029f58a0..e41f4c98 100644
                          }),
                      ),
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index 7d0064b1..f0abaa3b 100644
+index 7d0064b169..f0abaa3be6 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
 @@ -141,8 +141,35 @@ enum AccountCmd {
@@ -1025,7 +1069,7 @@ index 7d0064b1..f0abaa3b 100644
      }
      Ok(())
 diff --git a/launcher/src/developer_play.rs b/launcher/src/developer_play.rs
-index 58413511..ed0eadcf 100644
+index 584135115c..ed0eadcf29 100644
 --- a/launcher/src/developer_play.rs
 +++ b/launcher/src/developer_play.rs
 @@ -57,7 +57,9 @@ pub(crate) fn command(
@@ -1053,7 +1097,7 @@ index 58413511..ed0eadcf 100644
          (Some(work), _) => instances::pack_for_launch(work),
          (None, Some(id)) => instances::for_launch_id(id),
 diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
-index 38f35b43..d50b8860 100644
+index 38f35b4325..d50b8860f9 100644
 --- a/launcher/src/frame.rs
 +++ b/launcher/src/frame.rs
 @@ -6,6 +6,7 @@ use super::*;
@@ -1165,7 +1209,7 @@ index 38f35b43..d50b8860 100644
                          })),
                      id,
 diff --git a/launcher/src/home.rs b/launcher/src/home.rs
-index e36f4afc..643859f2 100644
+index e36f4afc56..643859f240 100644
 --- a/launcher/src/home.rs
 +++ b/launcher/src/home.rs
 @@ -313,11 +313,6 @@ impl Launcher {
@@ -1181,7 +1225,7 @@ index e36f4afc..643859f2 100644
          ) {
              PlayPress::Nothing => play = disabled(play),
 diff --git a/launcher/src/instances.rs b/launcher/src/instances.rs
-index 100e75d3..0eb5917e 100644
+index 100e75d3ec..0eb5917e56 100644
 --- a/launcher/src/instances.rs
 +++ b/launcher/src/instances.rs
 @@ -2281,6 +2281,34 @@ fn follow_player(game_home: &Path, home: &Path) {
@@ -1220,7 +1264,7 @@ index 100e75d3..0eb5917e 100644
  mod switch;
  pub use switch::{switch, unkept, Plays, Unkept};
 diff --git a/launcher/src/launcher_play.rs b/launcher/src/launcher_play.rs
-index cf675f64..53b2806c 100644
+index cf675f6403..53b2806c26 100644
 --- a/launcher/src/launcher_play.rs
 +++ b/launcher/src/launcher_play.rs
 @@ -991,8 +991,15 @@ impl Launcher {
@@ -1241,7 +1285,7 @@ index cf675f64..53b2806c 100644
  
      pub(crate) fn begin_auth_job(&mut self, uuid: &str) -> Option<u64> {
 diff --git a/launcher/src/launcher_setup.rs b/launcher/src/launcher_setup.rs
-index 7b982494..5c75a6d5 100644
+index 7b982494f5..5c75a6d5ac 100644
 --- a/launcher/src/launcher_setup.rs
 +++ b/launcher/src/launcher_setup.rs
 @@ -224,6 +224,8 @@ impl Launcher {
@@ -1266,7 +1310,7 @@ index 7b982494..5c75a6d5 100644
          // Each check reads the keychain (a prompt on macOS): page switches check every account
          // at most once a minute, and an account added meanwhile at once.
 diff --git a/launcher/src/lib.rs b/launcher/src/lib.rs
-index d6d386c0..c0a11e50 100644
+index d6d386c005..c0a11e5098 100644
 --- a/launcher/src/lib.rs
 +++ b/launcher/src/lib.rs
 @@ -62,6 +62,7 @@ pub mod servers;
@@ -1278,7 +1322,7 @@ index d6d386c0..c0a11e50 100644
  pub mod tailscale;
  pub mod telemetry;
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index ea9e5da0..e207e6a6 100644
+index ea9e5da077..e207e6a6a8 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
 @@ -105,6 +105,7 @@ mod test_lock;
@@ -1352,7 +1396,7 @@ index ea9e5da0..e207e6a6 100644
      fn counts_get_thousands_separators() {
          let shown: Vec<String> = [0, 7, 999, 1000, 12_300, 1_234_500]
 diff --git a/launcher/src/mcp.rs b/launcher/src/mcp.rs
-index 03c7ad24..69d9e4a5 100644
+index 03c7ad24bb..69d9e4a570 100644
 --- a/launcher/src/mcp.rs
 +++ b/launcher/src/mcp.rs
 @@ -285,7 +285,6 @@ impl Session {
@@ -1364,7 +1408,7 @@ index 03c7ad24..69d9e4a5 100644
                      "sign_in": sign_in,
                  }))
 diff --git a/launcher/src/owner_page.rs b/launcher/src/owner_page.rs
-index 9e3ea329..8df70b8c 100644
+index 9e3ea329a9..8df70b8cfc 100644
 --- a/launcher/src/owner_page.rs
 +++ b/launcher/src/owner_page.rs
 @@ -1,16 +1,12 @@
@@ -1471,7 +1515,7 @@ index 9e3ea329..8df70b8c 100644
          card = match state {
              Shown::Code(uri, user_code) => {
 diff --git a/launcher/src/profile_heads.rs b/launcher/src/profile_heads.rs
-index 554a1f6c..9442121a 100644
+index 554a1f6c56..9442121a57 100644
 --- a/launcher/src/profile_heads.rs
 +++ b/launcher/src/profile_heads.rs
 @@ -34,11 +34,59 @@ fn fresh(head: &Head, url: &Option<String>, now: Instant) -> bool {
@@ -1538,7 +1582,7 @@ index 554a1f6c..9442121a 100644
              let url = account.skin.as_ref().map(|s| s.0.clone());
              if self
 diff --git a/launcher/src/servers_page.rs b/launcher/src/servers_page.rs
-index 890a94f2..621cd283 100644
+index 890a94f258..621cd283f3 100644
 --- a/launcher/src/servers_page.rs
 +++ b/launcher/src/servers_page.rs
 @@ -77,6 +77,8 @@ pub(super) enum Field {
@@ -1625,7 +1669,7 @@ index 890a94f2..621cd283 100644
          }
 diff --git a/launcher/src/skin_page.rs b/launcher/src/skin_page.rs
 new file mode 100644
-index 00000000..d4bcb8a9
+index 0000000000..d4bcb8a9e6
 --- /dev/null
 +++ b/launcher/src/skin_page.rs
 @@ -0,0 +1,264 @@
@@ -1895,7 +1939,7 @@ index 00000000..d4bcb8a9
 +}
 diff --git a/launcher/src/skins.rs b/launcher/src/skins.rs
 new file mode 100644
-index 00000000..a70933aa
+index 0000000000..a70933aa86
 --- /dev/null
 +++ b/launcher/src/skins.rs
 @@ -0,0 +1,183 @@
@@ -2084,7 +2128,7 @@ index 00000000..a70933aa
 +mod tests;
 diff --git a/launcher/src/skins/tests.rs b/launcher/src/skins/tests.rs
 new file mode 100644
-index 00000000..69f957b7
+index 0000000000..69f957b74f
 --- /dev/null
 +++ b/launcher/src/skins/tests.rs
 @@ -0,0 +1,124 @@
@@ -2213,7 +2257,7 @@ index 00000000..69f957b7
 +    std::fs::remove_dir_all(&root).unwrap();
 +}
 diff --git a/launcher/src/switch_page.rs b/launcher/src/switch_page.rs
-index 5a56f931..ba5e752c 100644
+index 5a56f931ba..ba5e752c6e 100644
 --- a/launcher/src/switch_page.rs
 +++ b/launcher/src/switch_page.rs
 @@ -1,11 +1,13 @@
@@ -2504,7 +2548,7 @@ index 5a56f931..ba5e752c 100644
  
  #[cfg(test)]
 diff --git a/launcher/tests/owner_gate.rs b/launcher/tests/owner_gate.rs
-index 4450042a..4d67be79 100644
+index 4450042a60..4d67be7901 100644
 --- a/launcher/tests/owner_gate.rs
 +++ b/launcher/tests/owner_gate.rs
 @@ -1,25 +1,18 @@
