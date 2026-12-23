@@ -151,7 +151,7 @@ impl Launcher {
                 .h(px(h + 24.))
                 .bg(t.well)
                 .border_2()
-                .border_color(t.outline)
+                .border_color(t.rule)
                 .child(match image {
                     Some(i) => gpui::img(i).w(px(w)).h(px(h)).into_any_element(),
                     None => text(theme::CAPTION)
