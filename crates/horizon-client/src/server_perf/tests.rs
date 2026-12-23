@@ -2,6 +2,7 @@ use super::*;
 use horizon_perf_format::v1::{Capture, Kind as K, Side as S, StopReason as R};
 use std::fs;
 
+mod region_capture;
 mod timeline_capture;
 
 struct Scratch(PathBuf);
@@ -255,6 +256,19 @@ fn finishing_removes_the_oldest_capture_beyond_thirty_and_keeps_a_renamed_one() 
     assert!(saved.path.exists() && renamed.exists() && old[1].exists());
     let line = files::saved_line(&saved.path);
     assert!(line.contains(saved.path.to_str().unwrap()), "{line}");
+}
+
+#[test]
+fn a_retention_error_does_not_count_as_a_writer_failure() {
+    let scratch = Scratch::new("retention-error");
+    let mut perf = ServerPerf::new(0.0, 250.0);
+    perf.start_capture(0.0, &scratch.0, options(1.0)).unwrap();
+    let session = perf.session.as_mut().unwrap();
+    let path = session.path.clone();
+    session.dir = Some(scratch.0.join("missing"));
+    assert!(stop(&mut perf, 1.0, R::Normal).unwrap().is_err());
+    assert_eq!(read(&path).stop.len(), 1);
+    assert_eq!(perf.writer_failures(), 0);
 }
 
 #[test]

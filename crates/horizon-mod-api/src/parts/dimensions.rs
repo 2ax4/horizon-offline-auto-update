@@ -17,6 +17,7 @@ impl PartRegistrar {
         for dimension in &self.dimensions {
             let generator = &dimension.settings.generator;
             if generator != mod_vocab::__private::NOISE_GENERATOR
+                && generator != mod_vocab::FLAT_GENERATOR
                 && !self.chunk_generators.iter().any(|g| *g.id == **generator)
             {
                 self.refused.push(format!(
@@ -110,7 +111,31 @@ impl DimensionsRegistrar for PartRegistrar {
             mod_id: self.mod_id,
             id: id.into(),
             settings,
+            fixed_time: None,
         });
+    }
+    fn dimension_fixed_time(&mut self, name: &str, ticks: i64) {
+        let id = match self.owned_declaration_id(name) {
+            Ok(id) => id,
+            Err(reason) => {
+                self.refused.push(reason);
+                return;
+            }
+        };
+        let mod_id = self.mod_id;
+        let dimension = (self.dimensions.iter_mut()).find(|d| d.mod_id == mod_id && *d.id == *id);
+        let problem = match dimension {
+            None => "it has not registered that dimension before",
+            Some(_) if ticks < 0 => "the time must be 0 or more",
+            Some(dimension) if dimension.fixed_time.is_some() => "it already has one",
+            Some(dimension) => {
+                dimension.fixed_time = Some(ticks);
+                return;
+            }
+        };
+        self.refused.push(format!(
+            "{mod_id} gave dimension {id} the fixed time {ticks}: {problem}"
+        ));
     }
     fn add_chunk_generator(&mut self, name: &str, generator: Arc<dyn crate::ChunkGenerator>) {
         let id = match self.owned_declaration_id(name) {
@@ -120,13 +145,15 @@ impl DimensionsRegistrar for PartRegistrar {
                 return;
             }
         };
+        let noise = mod_vocab::__private::NOISE_GENERATOR;
+        let game_own = id == noise || id == mod_vocab::FLAT_GENERATOR;
         let refusal = if !valid_level_id(&id) {
             Some(format!(
                 "{} registered chunk generator {id:?}, whose name must be lowercase letters, \
                  digits and _ . - with / between segments, none empty, `.` or `..`",
                 self.mod_id
             ))
-        } else if id == mod_vocab::__private::NOISE_GENERATOR {
+        } else if game_own {
             Some(format!(
                 "{} registered chunk generator {id}, which is the game's own",
                 self.mod_id

@@ -54,7 +54,7 @@ impl Launcher {
             .overflow_hidden()
             .child(
                 self.profile_heads
-                    .draw(uuid.as_deref(), 56., self.scale, &t),
+                    .draw(uuid.as_deref(), 56., 14., self.scale, &t),
             );
         let header = div().flex().items_center().gap(px(16.)).child(head).child(
             div()
@@ -218,7 +218,7 @@ impl Launcher {
                     .size(px(30.))
                     .rounded(px(8.))
                     .overflow_hidden()
-                    .child(self.profile_heads.draw(None, 30., self.scale, &t)),
+                    .child(self.profile_heads.draw(None, 30., 8., self.scale, &t)),
             )
             .child(ui::text(14., FontWeight::MEDIUM, ink::FULL).child(name))
             .when(plays, |d| {

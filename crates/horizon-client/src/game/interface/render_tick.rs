@@ -345,6 +345,32 @@ impl Game<'_> {
         })
         .collect()
     }
+    /// `camera_overlay_pre` for one of `Hud.extractCameraOverlays`' overlays: the opacity to
+    /// draw it at, or `None` when a mod left it out. `texture` is the game's name for it.
+    pub(super) fn ask_camera_overlay(
+        &self,
+        overlay: mod_api::CameraOverlay,
+        texture: &str,
+        alpha: f32,
+    ) -> Option<f32> {
+        if !mod_api::__private::listened(mod_api::HookId::CameraOverlayPre) {
+            return Some(alpha);
+        }
+        let texture = if texture.contains(':') {
+            std::borrow::Cow::Borrowed(texture)
+        } else {
+            std::borrow::Cow::Owned(format!("minecraft:{texture}"))
+        };
+        let mut alpha = alpha;
+        let mut canceled = false;
+        self.native_camera_overlay_pre(mod_api::__private::CameraOverlayPreCall {
+            overlay,
+            texture: &texture,
+            alpha: &mut alpha,
+            canceled: &mut canceled,
+        });
+        (!canceled).then_some(alpha)
+    }
     /// `ScreenEffectRenderer` + `Hud` camera overlays for this frame.
     /// `scale` is the player's `LivingEntity.getScale`.
     /// `hand_projection` is the frame's `camera::hand_projection`, which mods draw under.
@@ -393,8 +419,13 @@ impl Game<'_> {
             screen_effect_scale: self.screen_effect_scale(),
         };
         let mut scope = self.scope_scale;
-        let gui_overlays =
-            hud_overlays::camera_overlays(size[0] as i32, size[1] as i32, &overlays, &mut scope);
+        let gui_overlays = hud_overlays::camera_overlays_asked(
+            size[0] as i32,
+            size[1] as i32,
+            &overlays,
+            &mut scope,
+            &mut |overlay, texture, alpha| self.ask_camera_overlay(overlay, texture, alpha),
+        );
         self.screen_fx.build(&ScreenInputs {
             sprites: &self.gui.atlas.sprites,
             flags: &self.gui.atlas.flags,
@@ -749,9 +780,15 @@ impl Game<'_> {
         // The day timeline: firefly bush sounds from 12600 to 23400.
         let firefly_bush_sounds = self.dimension_type().has_timeline("minecraft:day")
             && (12600..23401).contains(&self.world.day_time.rem_euclid(24000));
-        // EnvironmentAttributes.CREAKING_ACTIVE: the same overworld night.
-        let creaking_active = self.dimension_type().has_timeline("minecraft:day")
-            && (12600..23401).contains(&self.world.day_time.rem_euclid(24000));
+        // EnvironmentAttributes.CREAKING_ACTIVE sampled at the eye (the
+        // animate ticks run around it); no eye, no animate ticks.
+        let creaking_active = eye.is_some_and(|e| {
+            self.creaking_active_at(BlockPos::new(
+                e[0].floor() as i32,
+                e[1].floor() as i32,
+                e[2].floor() as i32,
+            ))
+        });
         let tables = &self.pack.context.tables;
         let model_offset = |state, x, z| tables.offset(state, x, z);
         let gateway_particles = |state, p| {

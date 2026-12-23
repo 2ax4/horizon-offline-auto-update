@@ -91,7 +91,7 @@ fn prepare_download_downloads_for_an_offline_name() {
     .unwrap();
     let said = text(&out);
     assert!(out.status.success(), "{said}");
-    assert!(said.contains("Downloading 26.3 from Mojang"), "{said}");
+    assert!(said.contains("Downloading 26.4.1 from Mojang"), "{said}");
     assert!(said.contains("is prepared."), "{said}");
     assert!(!said.contains("Sign in with a Microsoft account"), "{said}");
     let _ = std::fs::remove_dir_all(&root);

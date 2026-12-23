@@ -118,7 +118,7 @@ fn commands_on_blocks_scores_and_functions_run_where_they_belong_with_no_landing
         let (bravo_at, charlie_at) = ([4800.5, y, 5.5], [-4800.5, y, 4800.5]);
         for (name, at) in [("Bravo", bravo_at), ("Charlie", charlie_at)] {
             let conn = guest_conn(&game, name);
-            game.teleport_to(Target::Guest(conn), at, None, true);
+            game.teleport_to(Target::Guest(conn), at, None, true, false);
         }
         let delta_end = [100.5, 70.0, 100.5];
         delta.command("execute in minecraft:the_end run tp @s 100.5 70 100.5");
@@ -359,7 +359,7 @@ fn selectors_that_pick_a_few_or_filter_find_entities_and_players_in_every_region
         hub.refresh_permissions();
         let bravo_at = [4800.5, y, 5.5];
         let conn = guest_conn(&game, "Bravo");
-        game.teleport_to(Target::Guest(conn), bravo_at, None, true);
+        game.teleport_to(Target::Guest(conn), bravo_at, None, true, false);
         until(&mut game, "Alpha and Bravo in two regions", 300, |g| {
             regions_of(g, Dim::Overworld) == 2
                 && bots
@@ -417,6 +417,10 @@ fn selectors_that_pick_a_few_or_filter_find_entities_and_players_in_every_region
         game.console_run_line("scoreboard players set Bravo pts 3");
         game.console_run_line("team add blue");
         game.console_run_line("team join blue Bravo");
+        // They reach Bravo's region at its next ticks; Alpha gives once, by what it knows then.
+        until(&mut game, "Bravo's tag, score and team in their region", 60, |g| {
+            console_count(g, "@a[tag=picked,scores={pts=3},team=blue]") == Some(1)
+        });
         alpha.command("give @p[tag=picked] minecraft:diamond 1");
         alpha.command("give @r[scores={pts=3}] minecraft:emerald 1");
         alpha.command("give @a[team=blue,limit=1] minecraft:gold_ingot 1");
@@ -475,7 +479,7 @@ fn the_consoles_stop_brings_no_region_home_and_each_region_saves_its_players_and
         let y = find(&mut game, "Alpha").unwrap().position[1];
         let yi = y.floor() as i32;
         let conn = guest_conn(&game, "Bravo");
-        game.teleport_to(Target::Guest(conn), [4800.5, y, 5.5], None, true);
+        game.teleport_to(Target::Guest(conn), [4800.5, y, 5.5], None, true, false);
         until(&mut game, "Alpha and Bravo in two regions", 300, |g| {
             regions_of(g, Dim::Overworld) == 2
                 && bots
