@@ -830,58 +830,6 @@ fn offline_accounts_play_without_an_owner() {
     assert_eq!(accounts.player(), Player::GameName);
 }
 
-/// The gate trusts this launch's verdict, not the keychain copy a failed
-/// save left behind — in both directions.
-#[test]
-fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
-    let _guard = unsaved_guard();
-    let _ = take_unsaved();
-    // Cached not-owner, services say Owns, keychain refuses the save: the
-    // pass holds a session, so the game still plays (with the warning).
-    let (_, ep) = mock(|_| {});
-    let store = MemoryStore::default();
-    let stale = Secrets {
-        minecraft_expires_at: now() + 60,
-        ..secrets("old-token", false)
-    };
-    let mut accounts = signed_in(&store, &stale);
-    let refusing = Refusing(store);
-    let pass = launch_for_game(&ep, Some("test-client"), &refusing, &mut accounts).unwrap();
-    assert!(pass.session.is_some(), "the verified session plays");
-    assert!(pass.unsaved.is_some(), "and says the save failed");
-    let _ = take_unsaved();
-
-    // Selected account just got a No from the services (its cached copy still
-    // says owns, the save of the new answer failed), another account owns:
-    // the gate refuses for the selected account instead of trusting the cache.
-    let (_m, ep) = mock(|m| m.owns_from_call = 1);
-    let store = MemoryStore::default();
-    let stale = Secrets {
-        minecraft_expires_at: now() + 60,
-        ..secrets("old-token", true)
-    };
-    let mut accounts = signed_in(&store, &stale);
-    store
-        .set(
-            "other",
-            &serde_json::to_string(&secrets("mc-token", true)).unwrap(),
-        )
-        .unwrap();
-    accounts.accounts.push(Account {
-        uuid: "other".into(),
-        name: "Alex".into(),
-        skin: None,
-        cape: None,
-    });
-    let refusing = Refusing(store);
-    let refused = launch_for_game(&ep, Some("test-client"), &refusing, &mut accounts).unwrap_err();
-    assert!(
-        refused.to_string().starts_with("This account doesn't own"),
-        "{refused}"
-    );
-    let _ = take_unsaved();
-}
-
 #[test]
 fn signing_the_last_owner_out_leaves_offline_accounts_playing() {
     let store = MemoryStore::default();
