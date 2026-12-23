@@ -1,14 +1,14 @@
-From b1807db63b14abe613531a3f5b26a47581d7f022 Mon Sep 17 00:00:00 2001
+From 62f423dc665954496d68b6b764b1a66f78a6e773 Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
-Subject: [PATCH 9/9] The Wardrobe and the Shop work for an offline name
+Subject: [PATCH 09/10] The Wardrobe and the Shop work for an offline name
 
 ---
  launcher/src/wardrobe_page.rs | 128 ++++++++++++++++++++++++++++++++--
  1 file changed, 122 insertions(+), 6 deletions(-)
 
 diff --git a/launcher/src/wardrobe_page.rs b/launcher/src/wardrobe_page.rs
-index 785222b3e9a7..3de7fa715d90 100644
+index a250299b..2eb4a90c 100644
 --- a/launcher/src/wardrobe_page.rs
 +++ b/launcher/src/wardrobe_page.rs
 @@ -18,7 +18,9 @@ use crate::glass_ui as ui;
@@ -22,8 +22,8 @@ index 785222b3e9a7..3de7fa715d90 100644
  use horizon_theme::glass::{fill, ink, radius};
  use servers_page::Field;
  use std::collections::HashMap;
-@@ -87,6 +89,9 @@ struct Trip {
-     saved: Saved,
+@@ -92,6 +94,9 @@ struct Trip {
+     started_with: Vec<Change>,
      items: HashMap<String, Arc<Item>>,
      session: Option<Arc<Session>>,
 +    /// Whether this trip is for an offline name: its outfit is this disk's alone, so the game
@@ -32,7 +32,7 @@ index 785222b3e9a7..3de7fa715d90 100644
      result: Result<(), Error>,
  }
  
-@@ -322,6 +327,25 @@ fn fetch_items(service: &Service, catalogue: &Catalogue) -> HashMap<String, Arc<
+@@ -327,6 +332,25 @@ fn fetch_items(service: &Service, catalogue: &Catalogue) -> HashMap<String, Arc<
          .collect()
  }
  
@@ -58,7 +58,7 @@ index 785222b3e9a7..3de7fa715d90 100644
  /// The catalogue (the kept one's items if the service isn't reached), a session proved with
  /// Mojang, what waits sent, then the account's own answer with anything still waiting on top.
  fn refresh(service: &Service, account: &account::Account, trip: &mut Trip) -> Result<(), Error> {
-@@ -345,6 +369,71 @@ fn refresh(service: &Service, account: &account::Account, trip: &mut Trip) -> Re
+@@ -350,6 +374,71 @@ fn refresh(service: &Service, account: &account::Account, trip: &mut Trip) -> Re
      )
  }
  
@@ -130,7 +130,7 @@ index 785222b3e9a7..3de7fa715d90 100644
  /// `founder_visor` → "Founder Visor", for the preview's made-up names.
  fn title_case(id: &str) -> String {
      id.split('_')
-@@ -425,12 +514,19 @@ impl Launcher {
+@@ -430,12 +519,19 @@ impl Launcher {
          let session = keep.as_ref().and_then(|w| w.session.clone());
          // The view keeps its camera from the last visit.
          let viewer = keep.as_ref().and_then(|w| w.viewer.clone());
@@ -151,8 +151,8 @@ index 785222b3e9a7..3de7fa715d90 100644
              status: Status::Loading,
              busy: true,
              slot,
-@@ -446,9 +542,14 @@ impl Launcher {
-                 saved,
+@@ -454,9 +550,14 @@ impl Launcher {
+                 started_with,
                  items: HashMap::new(),
                  session,
 +                offline,
@@ -167,7 +167,7 @@ index 785222b3e9a7..3de7fa715d90 100644
              if let Err(e) = trip.saved.save(&dir(), &account.uuid) {
                  eprintln!("Horizon: the outfit is not saved: {e}");
              }
-@@ -526,9 +627,22 @@ impl Launcher {
+@@ -534,9 +635,22 @@ impl Launcher {
          .detach();
      }
  
@@ -192,25 +192,25 @@ index 785222b3e9a7..3de7fa715d90 100644
      }
  
      /// A trip came back: keep what it learnt, say how it went.
-@@ -542,7 +656,7 @@ impl Launcher {
+@@ -562,7 +676,7 @@ impl Launcher {
+             eprintln!("Horizon: the outfit is not saved: {e}");
          }
-         w.session = trip.session;
-         w.saved = trip.saved;
+         w.saved = saved;
 -        if trip.result.is_ok() {
 +        if trip.result.is_ok() || trip.offline {
              tell_the_game(&w.uuid, &w.saved);
          }
          w.status = match trip.result {
-@@ -636,6 +750,7 @@ impl Launcher {
-                 saved,
+@@ -659,6 +773,7 @@ impl Launcher {
+                 started_with,
                  items: HashMap::new(),
                  session: None,
 +                offline: false,
                  result,
              }
          });
-@@ -681,6 +796,7 @@ impl Launcher {
-                 saved,
+@@ -707,6 +822,7 @@ impl Launcher {
+                 started_with,
                  items: HashMap::new(),
                  session: None,
 +                offline: false,

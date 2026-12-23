@@ -1,7 +1,7 @@
-From 5e14c4e0eb8241b0dae2565aa208a0c31bbc1c1d Mon Sep 17 00:00:00 2001
+From f332e181ad08afb3cb2b3f276bc9bd115b8d02a8 Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
-Subject: [PATCH 8/9] Restore the 0.2.42 game-architecture CLI setting and
+Subject: [PATCH 08/10] Restore the 0.2.42 game-architecture CLI setting and
  prune orphaned translations
 
 ---
@@ -10,10 +10,10 @@ Subject: [PATCH 8/9] Restore the 0.2.42 game-architecture CLI setting and
  2 files changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/launcher/src/blocks_chrome.rs b/launcher/src/blocks_chrome.rs
-index 46da6060f50f..5a4824fab596 100644
+index fad87764..2db1add6 100644
 --- a/launcher/src/blocks_chrome.rs
 +++ b/launcher/src/blocks_chrome.rs
-@@ -355,7 +355,7 @@ impl Launcher {
+@@ -444,7 +444,7 @@ impl Launcher {
                  .id("launcher-version")
                  .px(px(8.))
                  .pt(px(6.))
@@ -23,10 +23,10 @@ index 46da6060f50f..5a4824fab596 100644
          // Custom title bars carry the mark and name already.
          let brand = (!titlebar::draws_brand(window)).then(|| {
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index 6cb6fba19c59..d447e4779bad 100644
+index f0abaa3b..acb43975 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
-@@ -1399,7 +1399,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+@@ -1532,7 +1532,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                      // The instance's version is never looked at here: the newest installed
                      // release or Nightly, or that one with `--update` (never a native build).
                      None => native_mods::base_for(None, &backend::installed(), update)
@@ -35,7 +35,7 @@ index 6cb6fba19c59..d447e4779bad 100644
                  };
                  let built = native_mods::build_server(
                      &base,
-@@ -1440,7 +1440,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+@@ -1576,7 +1576,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                  None => {
                      let plays = target.resolve_version(None).ok();
                      native_mods::base_for(plays.as_deref(), &backend::installed(), update)

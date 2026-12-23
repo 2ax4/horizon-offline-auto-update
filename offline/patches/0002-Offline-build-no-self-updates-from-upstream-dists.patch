@@ -1,21 +1,15 @@
-From 7103300813b9cc66004978f327ddb1910d2b4387 Mon Sep 17 00:00:00 2001
+From 68e71c58f3d49c8a6d2849a6d5724a9367c297c4 Mon Sep 17 00:00:00 2001
 From: ci <ci@local>
 Date: Sat, 12 Dec 2026 23:29:30 +0000
-Subject: [PATCH 2/9] Offline build: no self-updates from upstream dists
+Subject: [PATCH 02/10] Offline build: no self-updates from upstream dists
 
-Upstream 0.2.109 moved update listing and verification to the signed dist
-lists (crates/horizon-release-sign dist_store, TUF-style roles). Serving a
-fork-signed list needs fork-side tooling that does not exist yet. Until then
-the launcher keeps reading the upstream lists for game builds but never
-offers to replace itself with an upstream launcher; offline releases are
-installed by hand from the fork's releases page.
 ---
  crates/horizon-release-sign/release-keys.txt |  3 ++
- launcher/src/backend.rs                      | 42 ++++++++------------
- 2 files changed, 20 insertions(+), 25 deletions(-)
+ launcher/src/backend.rs                      | 45 +++++++++-----------
+ 2 files changed, 22 insertions(+), 26 deletions(-)
 
 diff --git a/crates/horizon-release-sign/release-keys.txt b/crates/horizon-release-sign/release-keys.txt
-index 3dfafeded58f..5d853be93c61 100644
+index 3dfafede..5d853be9 100644
 --- a/crates/horizon-release-sign/release-keys.txt
 +++ b/crates/horizon-release-sign/release-keys.txt
 @@ -11,3 +11,6 @@ MU4oiIQcCxkZvbwSjjXs7SySCuM6ywRQ3nGaJYZG0gw=
@@ -26,10 +20,10 @@ index 3dfafeded58f..5d853be93c61 100644
 +# fork's RELEASE_SIGNING_KEY secret, not upstream's.
 +DfcWSiaD14ScBMxU0btrJMPDSspw+flKz43XoXHSsh4=
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
-index b9074d9361ce..b5ce2cf67180 100644
+index e3a25bb5..4e876043 100644
 --- a/launcher/src/backend.rs
 +++ b/launcher/src/backend.rs
-@@ -3797,11 +3797,10 @@ pub fn launcher_update(releases: &[Release]) -> Option<Release> {
+@@ -4221,11 +4221,10 @@ pub fn launcher_update(releases: &[Release]) -> Option<Release> {
  }
  
  fn launcher_update_from(releases: &[Release], own: &str) -> Option<Release> {
@@ -45,7 +39,7 @@ index b9074d9361ce..b5ce2cf67180 100644
  }
  
  /// Load the game's release list and both update kinds from the same snapshot. A list error
-@@ -6294,10 +6293,12 @@ pub fn {f}("
+@@ -6706,10 +6705,12 @@ pub fn {f}("
              {"tag_name": "launcher@0.29.0", "assets": [asset(x64), asset(arm)]},
          ]);
          let releases = parse_releases(&listed(&list), Some(arm), is_launcher_tag);
@@ -61,7 +55,7 @@ index b9074d9361ce..b5ce2cf67180 100644
      }
  
      /// Every asset a launcher looks for is one the release workflows build, sign and publish.
-@@ -7044,10 +7045,10 @@ pub fn {f}("
+@@ -7495,10 +7496,10 @@ pub fn {f}("
          );
      }
  
@@ -75,7 +69,7 @@ index b9074d9361ce..b5ce2cf67180 100644
          let r = |tag: &str| Release {
              tag: tag.into(),
              name: String::new(),
-@@ -7076,21 +7077,11 @@ pub fn {f}("
+@@ -7528,21 +7529,11 @@ pub fn {f}("
              ]
          );
          let offered = |own: &str| launcher_update_from(&list, own).map(|r| r.tag);
@@ -100,18 +94,19 @@ index b9074d9361ce..b5ce2cf67180 100644
      }
  
      /// A launcher in an AppImage updates with the AppImage's own file: the `.tar.gz` binary would
-@@ -7423,7 +7414,9 @@ pub fn {f}("
+@@ -7876,8 +7867,10 @@ pub fn {f}("
          );
          assert!(horizon_update(&releases, &["v2026.10.13".into()]).is_none());
          assert!(launcher_update(&[r("launcher-v0.0.1")]).is_none());
 -        assert!(launcher_update(&[r("launcher@99.0.0")]).is_some());
+-        assert!(launcher_update_from(&[r("launcher-v99.0.0")], "launcher-v0.16.0").is_some());
 +        // The offline build never replaces itself from the dists, however new the tag.
 +        assert!(launcher_update(&[r("launcher@99.0.0")]).is_none());
--        assert!(launcher_update_from(&[r("launcher-v99.0.0")], "launcher-v0.16.0").is_some());
 +        // The offline build never self-updates, however old its own tag is.
 +        assert!(launcher_update_from(&[r("launcher-v99.0.0")], "launcher-v0.16.0").is_none());
          let installed = ["v2026.10.12".to_string(), "v2026.10.1".to_string()];
          assert!(select_after_update(Some("v2026.10.12"), &installed));
+         assert!(!select_after_update(Some("v2026.10.1"), &installed));
 -- 
 2.47.3
 

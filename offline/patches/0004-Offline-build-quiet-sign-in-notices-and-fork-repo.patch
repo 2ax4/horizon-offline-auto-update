@@ -1,17 +1,17 @@
-From daa4b8f509effdc48ac02dbe46070289f574c5f0 Mon Sep 17 00:00:00 2001
+From 050a9f827a283d0997964d4ebd3987d963e53ea6 Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
-Subject: [PATCH 4/9] Offline build: quiet sign-in notices and fork repo
+Subject: [PATCH 04/10] Offline build: quiet sign-in notices and fork repo
 
 ---
  launcher/src/backend.rs | 2 ++
  1 file changed, 2 insertions(+)
 
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
-index b5ce2cf67180..338aa4bd1982 100644
+index 4e876043..20600a68 100644
 --- a/launcher/src/backend.rs
 +++ b/launcher/src/backend.rs
-@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex};
+@@ -18,6 +18,8 @@ use prepare_store::{prepare_minecraft_dir, OwnerDownload, PrepareMinecraft};
  /// Authority for game, launcher and native SDK release reads on this fork.
  pub const REPO: &str = "horizon-rust/horizon";
  

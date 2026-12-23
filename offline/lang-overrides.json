@@ -130,6 +130,9 @@
     },
     "{name}'s skin is kept.": {
       "zh": "{name} 的皮肤已保留。"
+    },
+    "Play offline": {
+      "zh": "离线游玩"
     }
   },
   "delete": [

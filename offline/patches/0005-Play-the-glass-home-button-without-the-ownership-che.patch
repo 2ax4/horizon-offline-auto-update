@@ -1,7 +1,7 @@
-From 488082f30ccd2d2b8bf590a2f44606e3c60ca990 Mon Sep 17 00:00:00 2001
+From 94191ac458b9880d1fae8c5c42f056b8694b7045 Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 14:37:33 +0000
-Subject: [PATCH] Play the glass home button without the ownership check
+Subject: [PATCH 05/10] Play the glass home button without the ownership check
 
 ---
  launcher/src/glass_home.rs |  2 +-
@@ -10,10 +10,10 @@ Subject: [PATCH] Play the glass home button without the ownership check
  3 files changed, 15 insertions(+), 27 deletions(-)
 
 diff --git a/launcher/src/glass_home.rs b/launcher/src/glass_home.rs
-index 4febd0f..8ab29d4 100644
+index 3923dbed..efba216f 100644
 --- a/launcher/src/glass_home.rs
 +++ b/launcher/src/glass_home.rs
-@@ -725,7 +725,7 @@ impl Launcher {
+@@ -756,7 +756,7 @@ impl Launcher {
                  } else {
                      (ready, owner)
                  };
@@ -23,10 +23,10 @@ index 4febd0f..8ab29d4 100644
                      needs_build && update.is_none() && matches!(press, PlayPress::Play);
                  let (label, icon) = match &update {
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index 7f3b853..7a57875 100644
+index 5a61c3b5..f32e4ea0 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
-@@ -917,33 +917,23 @@ mod tests {
+@@ -1047,33 +1047,23 @@ mod tests {
          );
      }
  
@@ -71,10 +71,10 @@ index 7f3b853..7a57875 100644
  
      /// A server's Join (and every other shortcut) waits like Play: not while the version's
 diff --git a/launcher/src/widgets.rs b/launcher/src/widgets.rs
-index a31ed1d..97357e6 100644
+index 82aad74e..9d72ab65 100644
 --- a/launcher/src/widgets.rs
 +++ b/launcher/src/widgets.rs
-@@ -596,13 +596,11 @@ pub(crate) fn sign_in_change(
+@@ -654,13 +654,11 @@ pub(crate) fn sign_in_change(
      Some(next)
  }
  
@@ -91,7 +91,7 @@ index a31ed1d..97357e6 100644
      }
  }
  
-@@ -621,7 +619,7 @@ pub(crate) fn play_label(press: PlayPress, owner: Option<bool>) -> &'static str
+@@ -679,7 +677,7 @@ pub(crate) fn play_label(press: PlayPress, owner: Option<bool>) -> &'static str
  /// code, a pack's Play) starts it now: only when Play would play. Never while a preparation runs:
  /// the game would open on half-written files.
  pub(crate) fn starts_now(prepared: bool, preparing: bool, running: bool) -> bool {

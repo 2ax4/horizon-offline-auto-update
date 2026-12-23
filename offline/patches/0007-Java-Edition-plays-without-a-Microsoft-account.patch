@@ -1,23 +1,23 @@
-From 03d73a2db6f8257dbd47dfa47860196b61510ce3 Mon Sep 17 00:00:00 2001
+From 3815a099c7fae2940e9a12e05e086eb1bdbc72dd Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 14:35:55 +0000
-Subject: [PATCH] Java Edition plays without a Microsoft account
+Subject: [PATCH 07/10] Java Edition plays without a Microsoft account
 
 ---
  launcher/Cargo.lock               |   1 +
  launcher/Cargo.toml               |   1 +
- launcher/src/account.rs           |  44 +++++++++-
- launcher/src/backend.rs           | 134 ++++++++++--------------------
+ launcher/src/account.rs           |  39 ++++++++-
+ launcher/src/backend.rs           | 139 ++++++++++--------------------
  launcher/src/blocks_play.rs       |  29 +++++--
  launcher/src/developer_offline.rs |  18 ++--
  launcher/src/widgets.rs           |   3 -
- 7 files changed, 120 insertions(+), 110 deletions(-)
+ 7 files changed, 118 insertions(+), 112 deletions(-)
 
 diff --git a/launcher/Cargo.lock b/launcher/Cargo.lock
-index 905a9a9..ee2022a 100644
+index d6035230..2f425deb 100644
 --- a/launcher/Cargo.lock
 +++ b/launcher/Cargo.lock
-@@ -3176,6 +3176,7 @@ dependencies = [
+@@ -3209,6 +3209,7 @@ dependencies = [
   "horizon-mod-vocab",
   "horizon-platform",
   "horizon-port-pack",
@@ -26,10 +26,10 @@ index 905a9a9..ee2022a 100644
   "horizon-server-launch",
   "horizon-shader-api",
 diff --git a/launcher/Cargo.toml b/launcher/Cargo.toml
-index 6f1d5e0..4e7fb0f 100644
+index 3e71d91d..5466ce53 100644
 --- a/launcher/Cargo.toml
 +++ b/launcher/Cargo.toml
-@@ -65,6 +65,7 @@ horizon-mcp = { path = "../crates/horizon-mcp" }
+@@ -69,6 +69,7 @@ horizon-mcp = { path = "../crates/horizon-mcp" }
  horizon-friends = { path = "../crates/horizon-friends" }
  # Import modpack: the porting pipeline, run on the player's own files (docs/modpacks.md).
  horizon-port-pack = { path = "../crates/horizon-port-pack" }
@@ -38,22 +38,10 @@ index 6f1d5e0..4e7fb0f 100644
  horizon-shader-api = { path = "../crates/horizon-shader-api" }
  # Signed updates: archives are checked against the release's signed checksums (docs/security.md).
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index ea11f1a..f5f7de4 100644
+index e7e4d086..d88d3274 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
-@@ -2754,7 +2754,10 @@ pub struct GameSession {
- /// for it, and the other accounts' for its splitscreen players.
- pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
-     let mut accounts = Accounts::load();
--    let pass = launch_for_game(
-+    if accounts.selected.is_none() {
-+        return Ok(GameSession::default());
-+    }
-+    let pass = launch(
-         &Endpoints::live(),
-         client_id().as_deref(),
-         store(),
-@@ -2984,7 +2987,8 @@ fn account_sessions_until(
+@@ -3392,7 +3392,8 @@ fn account_sessions_until(
  }
  
  /// Who plays the real Minecraft: Java Edition (a Java instance), past the owner gate itself
@@ -63,7 +51,7 @@ index ea11f1a..f5f7de4 100644
  /// from the services, an account that owned it plays with its last token. Mojang's game takes the
  /// token on its command line, as Mojang's launcher gives it; that command is never logged.
  pub fn java_player() -> Result<crate::java_launch::Player, String> {
-@@ -3007,6 +3011,12 @@ fn java_player_with(
+@@ -3415,6 +3416,12 @@ fn java_player_with(
      store: &dyn SecretStore,
      accounts: &mut Accounts,
  ) -> Result<crate::java_launch::Player, String> {
@@ -76,7 +64,7 @@ index ea11f1a..f5f7de4 100644
      let pass = launch(ep, client_id, store, accounts).map_err(|e| e.to_string())?;
      let kept = || {
          let order = accounts.selected().into_iter().chain(&accounts.accounts);
-@@ -3027,5 +3037,35 @@ fn java_player_with(
+@@ -3435,5 +3442,35 @@ fn java_player_with(
      })
  }
  
@@ -113,10 +101,10 @@ index ea11f1a..f5f7de4 100644
  #[cfg(test)]
  mod tests;
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
-index d1253e4..93d11a0 100644
+index 20600a68..f143d084 100644
 --- a/launcher/src/backend.rs
 +++ b/launcher/src/backend.rs
-@@ -2203,9 +2203,9 @@ fn preparer_binary(dir: &Path) -> Option<PathBuf> {
+@@ -2383,9 +2383,9 @@ fn preparer_binary(dir: &Path) -> Option<PathBuf> {
      binary.is_file().then_some(binary)
  }
  
@@ -129,24 +117,17 @@ index d1253e4..93d11a0 100644
  fn download_for_owner(
      pins: &sources::Pins,
      dir: &Path,
-@@ -2213,7 +2213,6 @@ fn download_for_owner(
-     log: &dyn Fn(String),
- ) -> OwnerDownload {
-     let mut accounts = account::Accounts::load();
--    // Any account that owns the game may download it (`launch`), not only the one that plays.
-     let pass = account::launch(
-         &account::Endpoints::live(),
-         account::client_id().as_deref(),
-@@ -2224,7 +2223,7 @@ fn download_for_owner(
+@@ -2406,8 +2406,7 @@ fn download_for_owner(
          log(format!("Horizon: the accounts are not saved: {e}"));
      }
      let verified = matches!(pass, Ok(account::Launch { owner: Some(_), .. }));
--    match download_for(pins, dir, pass, !accounts.accounts.is_empty(), fetch, log) {
-+    match download_for(pins, dir, pass, fetch, log) {
+-    let signed_in = !accounts.accounts.is_empty();
+-    match download_for(pins, dir, pass, signed_in, fetch, cancel, log) {
++    match download_for(pins, dir, pass, fetch, cancel, log) {
          Ok(()) => OwnerDownload::Ok,
          Err(e) if verified => OwnerDownload::Failed(e),
          Err(e) => OwnerDownload::Unavailable(e),
-@@ -2248,9 +2247,10 @@ pub fn download_version_for_owner(
+@@ -2431,9 +2430,10 @@ pub fn download_version_for_owner(
      Ok(dir)
  }
  
@@ -160,7 +141,7 @@ index d1253e4..93d11a0 100644
  /// instance's folder. The caller wraps it (`launch::wrap`) and never logs it: it holds the token.
  /// A Java instance's game, ready to start; `server` (`host[:port]`) is joined once it has.
  pub fn java_game(
-@@ -2343,51 +2343,42 @@ pub fn java_game(
+@@ -2526,52 +2526,43 @@ pub fn java_game(
      )
  }
  
@@ -175,6 +156,7 @@ index d1253e4..93d11a0 100644
      pass: Result<account::Launch, account::NoOwner>,
 -    signed_in: bool,
      fetch: sources::Fetch,
+     cancel: &AtomicBool,
      log: &dyn Fn(String),
  ) -> Result<(), String> {
      let v = &pins.version;
@@ -201,10 +183,10 @@ index d1253e4..93d11a0 100644
 -                sources::Os::MacOs => "osx",
 -                sources::Os::Windows => "windows",
 -            };
--            mojang::download_http(pins, dir, os, mojang::JOBS, fetch, &mojang::CANCEL, log).map_err(|e| {
--                format!("\n  • Horizon tried to download {v} from Mojang for {name}, but: {e}")
--            })
-         }
+-             mojang::download_http(pins, dir, os, mojang::JOBS, fetch, cancel, log).map_err(|e| {
+-                 format!("\n  • Horizon tried to download {v} from Mojang for {name}, but: {e}")
+-             })
+-        }
 -        // An owner by its last answer, who can't be asked now.
 -        Ok(pass) => Err(format!(
 -            "\n  • Downloading {v} from Mojang needs your Microsoft account, which could not be \
@@ -220,18 +202,19 @@ index d1253e4..93d11a0 100644
 -             {version} from Mojang.",
 -            &[("version", v)],
 -        )),
++        }
 +        // An offline name plays (nobody signed in), or the account could not be checked now:
 +        // the game files are public, so they download all the same and the game starts
 +        // offline. Only online play needs the account.
 +        _ => log(format!("Downloading {v} from Mojang")),
      }
-+    mojang::download_http(pins, dir, os, mojang::JOBS, fetch, &mojang::CANCEL, log).map_err(|e| {
++    mojang::download_http(pins, dir, os, mojang::JOBS, fetch, cancel, log).map_err(|e| {
 +        format!("\n  • Horizon tried to download {v} from Mojang{for_who}, but: {e}")
 +    })
  }
  
  /// The folder of the Microsoft Store's Minecraft Launcher (the one Windows offers, and the Xbox
-@@ -3673,9 +3664,6 @@ pub fn need_prepared(tag: &str) -> Result<(), String> {
+@@ -4046,9 +4037,6 @@ pub fn need_prepared(tag: &str) -> Result<(), String> {
      ready(tag).map_err(String::from)
  }
  
@@ -241,7 +224,7 @@ index d1253e4..93d11a0 100644
  pub fn client(tag: &str) -> Result<Command, String> {
      client_as(tag, None)
  }
-@@ -5685,11 +5673,11 @@ mod tests {
+@@ -6048,11 +6036,11 @@ mod tests {
          }
      }
  
@@ -257,16 +240,18 @@ index d1253e4..93d11a0 100644
          let dir = std::env::temp_dir().join(format!("horizon-owner-only-{}", std::process::id()));
          let _ = fs::remove_dir_all(&dir);
          let pins = sources::Pins::read(&serde_json::json!({ "minecraft": {
-@@ -5704,38 +5692,16 @@ mod tests {
+@@ -6067,40 +6055,17 @@ mod tests {
              Err("no network in tests".into())
          };
          let log = |_: String| {};
+-        let cancel = AtomicBool::new(false);
 -        let refused = download_for(
 -            &pins,
 -            &dir,
 -            Err(account::NoOwner::default()),
 -            false,
 -            &fetch,
+-            &cancel,
 -            &log,
 -        )
 -        .unwrap_err();
@@ -288,12 +273,13 @@ index d1253e4..93d11a0 100644
 -            (no_owner(), false),
 -            (no_owner(), true),
 -        ] {
--            assert!(download_for(&pins, &dir, pass, signed_in, &fetch, &log).is_err());
+-            assert!(download_for(&pins, &dir, pass, signed_in, &fetch, &cancel, &log).is_err());
++        let cancel = AtomicBool::new(false);
 +        // No owner — nobody signed in, or the check failed: Mojang is asked all the same (and
 +        // the download fails here, without network).
 +        for pass in [Err(account::NoOwner::default()), no_owner()] {
 +            asked.lock().unwrap().clear();
-+            assert!(download_for(&pins, &dir, pass, &fetch, &log).is_err());
++            assert!(download_for(&pins, &dir, pass, &fetch, &cancel, &log).is_err());
 +            assert!(!asked.lock().unwrap().is_empty());
          }
 -        assert!(asked.lock().unwrap().is_empty());
@@ -304,11 +290,11 @@ index d1253e4..93d11a0 100644
          let owner = account::Account {
              uuid: "069a79f444e94726a5befca90e38aaf5".into(),
              name: "Notch".into(),
-@@ -5750,22 +5716,9 @@ mod tests {
+@@ -6115,22 +6080,9 @@ mod tests {
              owner: Some((owner, secrets)),
              ..Default::default()
          });
--        assert!(download_for(&pins, &dir, pass, true, &fetch, &log).is_err());
+-        assert!(download_for(&pins, &dir, pass, true, &fetch, &cancel, &log).is_err());
 -        assert!(!asked.lock().unwrap().is_empty());
 -        let _ = fs::remove_dir_all(&dir);
 -
@@ -321,18 +307,18 @@ index d1253e4..93d11a0 100644
 -        .unwrap();
          asked.lock().unwrap().clear();
 -        for (pass, signed_in) in [(Err(account::NoOwner::default()), true), (no_owner(), true)] {
--            assert!(download_for(&pins, &dir, pass, signed_in, &fetch, &log).is_err());
+-            assert!(download_for(&pins, &dir, pass, signed_in, &fetch, &cancel, &log).is_err());
 -        }
 -        assert!(asked.lock().unwrap().is_empty());
-+        assert!(download_for(&pins, &dir, pass, &fetch, &log).is_err());
++        assert!(download_for(&pins, &dir, pass, &fetch, &cancel, &log).is_err());
 +        assert!(!asked.lock().unwrap().is_empty());
          let _ = fs::remove_dir_all(&dir);
  
          // In the sources: one call downloads the game, in `download_for`, and the only caller
-@@ -5802,7 +5755,10 @@ mod tests {
+@@ -6167,7 +6119,10 @@ mod tests {
          };
          assert!(body("download_for").contains("mojang::download_http("));
-         assert!(body("download_for_owner").contains("account::launch("));
+         assert!(body("download_for_owner").contains("account::launch_fresh("));
 -        assert!(!body("download_for_owner").contains("launch_for_game("));
 +        assert!(
 +            !body("download_for_owner").contains("session_for_game("),
@@ -342,10 +328,10 @@ index d1253e4..93d11a0 100644
          assert_eq!(backend.matches("download_for(").count(), 2);
          assert!(body("download_for_owner").contains("download_for("));
 diff --git a/launcher/src/blocks_play.rs b/launcher/src/blocks_play.rs
-index 076f768..705d6b4 100644
+index 15bf9e9a..d58ff6e0 100644
 --- a/launcher/src/blocks_play.rs
 +++ b/launcher/src/blocks_play.rs
-@@ -126,8 +126,6 @@ impl Launcher {
+@@ -124,8 +124,6 @@ impl Launcher {
          let left = self.download_left();
          let steps = self.preparing.then(|| self.steps(&version, left));
  
@@ -354,7 +340,7 @@ index 076f768..705d6b4 100644
          let first = (!prepared && !self.preparing)
              .then_some(self.owner)
              .flatten();
-@@ -144,7 +142,7 @@ impl Launcher {
+@@ -142,7 +140,7 @@ impl Launcher {
                  &[("version", &version)],
              ),
              Some(false) => trf(
@@ -363,7 +349,7 @@ index 076f768..705d6b4 100644
                  &[("version", &version)],
              ),
              None => backend::resources_summary(prepared, !silent, &version),
-@@ -203,12 +201,25 @@ impl Launcher {
+@@ -201,12 +199,25 @@ impl Launcher {
                          cx.notify();
                      })),
                  ),
@@ -396,10 +382,10 @@ index 076f768..705d6b4 100644
          };
          let owner = self.owner == Some(true);
 diff --git a/launcher/src/developer_offline.rs b/launcher/src/developer_offline.rs
-index 3d8f9a9..53e0d8d 100644
+index 272dbe15..ebd6e61e 100644
 --- a/launcher/src/developer_offline.rs
 +++ b/launcher/src/developer_offline.rs
-@@ -152,14 +152,18 @@ mod tests {
+@@ -188,14 +188,18 @@ mod tests {
      }
  
      #[test]
@@ -424,7 +410,7 @@ index 3d8f9a9..53e0d8d 100644
              return;
          }
          for (tag, opt_in) in [
-@@ -178,7 +182,7 @@ mod tests {
+@@ -214,7 +218,7 @@ mod tests {
              )
              .unwrap();
              let mut child = Command::new(std::env::current_exe().unwrap());
@@ -434,10 +420,10 @@ index 3d8f9a9..53e0d8d 100644
                  .env("HORIZON_LAUNCHER_HOME", root.path())
                  .env("HORIZON_HOME", root.path().join("game"))
 diff --git a/launcher/src/widgets.rs b/launcher/src/widgets.rs
-index a31ed1d..7b812ba 100644
+index 9d72ab65..24c3ee4d 100644
 --- a/launcher/src/widgets.rs
 +++ b/launcher/src/widgets.rs
-@@ -543,10 +543,7 @@ pub(crate) fn segments<T: Copy + PartialEq + 'static>(
+@@ -601,10 +601,7 @@ pub(crate) fn segments<T: Copy + PartialEq + 'static>(
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
  pub(crate) enum PlayPress {
      Play,

@@ -1,109 +1,53 @@
-From f1f161c4011493dc12cf529f47d252a65cb49efc Mon Sep 17 00:00:00 2001
+From 68498149acb1fd7f65c2fe5e93e00a5ffb1d434d Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 14:37:26 +0000
-Subject: [PATCH] Ad-free: remove the partner banners
+Subject: [PATCH 03/10] Ad-free: remove the partner banners
 
 ---
- launcher/src/backend/settings.rs |  7 ------
- launcher/src/blocks_chrome.rs    | 28 ---------------------
- launcher/src/frame.rs            | 21 ----------------
+ launcher/src/backend/settings.rs | 10 --------
  launcher/src/glass_servers.rs    | 43 --------------------------------
  launcher/src/launcher_setup.rs   | 27 --------------------
  launcher/src/main.rs             |  1 -
- launcher/src/servers_page.rs     | 31 +++--------------------
- 7 files changed, 4 insertions(+), 154 deletions(-)
+ launcher/src/servers_page.rs     | 30 +++-------------------
+ 5 files changed, 4 insertions(+), 107 deletions(-)
 
 diff --git a/launcher/src/backend/settings.rs b/launcher/src/backend/settings.rs
-index a373c20..8c30f45 100644
+index 1a61047a..9a391c14 100644
 --- a/launcher/src/backend/settings.rs
 +++ b/launcher/src/backend/settings.rs
-@@ -123,13 +123,6 @@ pub struct Settings {
+@@ -134,13 +134,6 @@ pub struct Settings {
      /// one now (the owner gate's screen).
      #[serde(default)]
      pub owner_notice_seen: bool,
--    /// Seconds a partner banner (the sidebar's card or the Servers page's banner) has been on
--    /// screen, over every start, up to `partner::SEEN_BEFORE_HIDE`: only then can the player hide it.
+-    /// Seconds elapsed over every start, up to `partner::SEEN_BEFORE_HIDE`: only then can the
+-    /// player hide the Servers page's partner banner.
 -    #[serde(default)]
 -    pub partner_seen_secs: u64,
--    /// The player hid a partner banner: the sidebar's card and the Servers page's banner are both gone for good.
+-    /// The player hid the Servers page's partner banner for good.
 -    #[serde(default)]
 -    pub partner_hidden: bool,
      /// What the window does while the game runs. Stays by default.
      #[serde(default)]
      pub while_playing: WhilePlaying,
-diff --git a/launcher/src/blocks_chrome.rs b/launcher/src/blocks_chrome.rs
-index 8cd0ad8..0a3ce00 100644
---- a/launcher/src/blocks_chrome.rs
-+++ b/launcher/src/blocks_chrome.rs
-@@ -310,34 +310,6 @@ impl Launcher {
-             }
-             _ => {}
-         }
--        // Sculk's card above the links: seen without scrolling, on every page but Servers, which shows
--        // its wide banner. Tall where the sidebar has the height for it besides the wordmark, its rows
--        // (52 high each, under headings of 40) and the links, compact otherwise. After a while on
--        // screen a "Hide" beside its label puts it away for good.
--        if self.page != Page::Servers && !self.settings.partner_hidden {
--            let free = f32::from(window.viewport_size().height)
--                - theme::TOPBAR
--                - 40. * headings as f32
--                - 52. * rows as f32
--                - 110.;
--            let mut side = div().relative().mb(px(8.)).child(partner::card(
--                "partner-side",
--                theme::SIDEBAR - 20.,
--                free < partner::TALL_HEIGHT,
--                &t,
--            ));
--            if self.settings.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
--                let hide = partner::hide_button("partner-hide", &t).on_click(cx.listener(
--                    |this, _: &ClickEvent, _, cx| {
--                        this.settings.partner_hidden = true;
--                        this.save_settings();
--                        cx.notify();
--                    },
--                ));
--                side = side.child(hide);
--            }
--            foot = foot.child(side);
--        }
-         if !self.links.sponsor.is_empty() {
-             foot = foot.child(link(
-                 "sponsor",
-diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
-index 1f6f610..25988a3 100644
---- a/launcher/src/frame.rs
-+++ b/launcher/src/frame.rs
-@@ -694,27 +694,6 @@ impl Launcher {
-         };
-         if open {
-             foot = foot.children(self.rail_update_card(soft, cx));
--            // Sculk's card (a sponsor), only where the rail is wide enough to show it.
--            // When the instances already overflow the rail, the list keeps the room.
--            if !self.settings.partner_hidden && p > 0.98 && !overflows {
--                let free = f32::from(window.viewport_size().height) - 420. - 52. * rows as f32;
--                let mut side = div().relative().mb(px(6.)).child(partner::card(
--                    "partner-side",
--                    RAIL_OPEN - 24.,
--                    free < partner::TALL_HEIGHT,
--                    &t,
--                ));
--                if self.settings.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
--                    side = side.child(partner::hide_button("partner-hide", &t).on_click(
--                        cx.listener(|this, _: &ClickEvent, _, cx| {
--                            this.settings.partner_hidden = true;
--                            this.save_settings();
--                            cx.notify();
--                        }),
--                    ));
--                }
--                foot = foot.child(side);
--            }
-         }
- 
-         // Discord keeps its own blurple in every theme, as the icon at rest and the fill under the
+@@ -581,8 +574,6 @@ impl Settings {
+             drop_bad::<bool>(fields, "ping_off");
+             drop_bad::<bool>(fields, "welcomed");
+             drop_bad::<bool>(fields, "owner_notice_seen");
+-            drop_bad::<u64>(fields, "partner_seen_secs");
+-            drop_bad::<bool>(fields, "partner_hidden");
+             drop_bad::<Option<String>>(fields, "theme");
+             drop_bad::<Option<bool>>(fields, "performance");
+             drop_bad::<Option<String>>(fields, "background");
+@@ -724,7 +715,6 @@ mod tests {
+         assert_eq!(s.proxy, None);
+         assert_eq!(s.keep_versions, None);
+         assert!(!s.ping_off);
+-        assert_eq!(s.partner_seen_secs, 0);
+         assert_eq!(s.minecraft_dir, None);
+         assert_eq!(s.theme.as_deref(), Some("nord"));
+         assert_eq!(s.native_mod_consents.len(), 1);
 diff --git a/launcher/src/glass_servers.rs b/launcher/src/glass_servers.rs
-index 1539cac..7e976ab 100644
+index 29e79f10..0b5d4291 100644
 --- a/launcher/src/glass_servers.rs
 +++ b/launcher/src/glass_servers.rs
 @@ -68,9 +68,6 @@ impl Launcher {
@@ -116,7 +60,7 @@ index 1539cac..7e976ab 100644
          if let Some(dir) = &open {
              page = page.child(self.glass_server_tabs(dir, &status, cx));
          }
-@@ -804,46 +801,6 @@ impl Launcher {
+@@ -814,46 +811,6 @@ impl Launcher {
                  d.child(self.internet_invites(port_of(self), cx).relative())
              })
      }
@@ -164,10 +108,10 @@ index 1539cac..7e976ab 100644
  
  /// The open server's port.
 diff --git a/launcher/src/launcher_setup.rs b/launcher/src/launcher_setup.rs
-index f4a127b..a8b82a5 100644
+index 5c75a6d5..f962548f 100644
 --- a/launcher/src/launcher_setup.rs
 +++ b/launcher/src/launcher_setup.rs
-@@ -25,33 +25,6 @@ impl Launcher {
+@@ -33,33 +33,6 @@ impl Launcher {
              }
          })
          .detach();
@@ -182,7 +126,7 @@ index f4a127b..a8b82a5 100644
 -                    if s.partner_hidden || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
 -                        return false;
 -                    }
--                    // On screen on every page: the card in the sidebar, the banner on Servers.
+-                    // Count while the launcher is open so the Servers page banner can be hidden.
 -                    s.partner_seen_secs += 10;
 -                    if s.partner_seen_secs % 60 == 0
 -                        || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE
@@ -199,13 +143,13 @@ index f4a127b..a8b82a5 100644
 -        })
 -        .detach();
          let mut settings = Settings::load();
+         startup::after_first_frame(window, startup::cleanup_updates);
          if migration_error.is_some() {
-             settings.instance_versions_migrated = false;
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index 7053921..7f3b853 100644
+index e207e6a6..5a61c3b5 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
-@@ -79,7 +79,6 @@ mod notes_cache;
+@@ -84,7 +84,6 @@ mod notes_cache;
  mod owner_page;
  mod packs_page;
  mod pad_nav;
@@ -214,15 +158,14 @@ index 7053921..7f3b853 100644
  mod picture_cache;
  mod plate;
 diff --git a/launcher/src/servers_page.rs b/launcher/src/servers_page.rs
-index 3bb1f00..5994faa 100644
+index 621cd283..f8e00752 100644
 --- a/launcher/src/servers_page.rs
 +++ b/launcher/src/servers_page.rs
-@@ -1454,34 +1454,11 @@ impl Launcher {
+@@ -1433,33 +1433,11 @@ impl Launcher {
          {
              page = page.child(self.problem_notice(p, cx));
          }
--        // The banner, with a "Hide" once it has been on screen a while: hiding it hides the
--        // sidebar's card too, for good. Nothing at all once hidden.
+-        // The banner, with a "Hide" once it has been on screen a while. Nothing at all once hidden.
 -        let partner = (!self.settings.partner_hidden).then(|| {
 -            let mut slot = div().relative().w(px(600.)).child(super::partner::banner(
 -                "partner-servers",
@@ -253,9 +196,9 @@ index 3bb1f00..5994faa 100644
 -                ))
 -                .children(partner);
          }
-         let mut list = div().flex().flex_col().border_t_1().border_color(t.rule);
+         let mut list = div().flex().flex_col();
          for (i, e) in self.servers.list.clone().into_iter().enumerate() {
-@@ -1527,7 +1504,7 @@ impl Launcher {
+@@ -1505,7 +1483,7 @@ impl Launcher {
                  &t,
              ));
          }
