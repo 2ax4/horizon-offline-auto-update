@@ -7,11 +7,11 @@ on:
         required: false
         type: string
         default: ''
-      only_arm64:
-        description: 'Build only the macOS arm64 leg; the other three legs are skipped (fill mode)'
+      fill_assets:
+        description: 'Space-separated macOS assets to build in fill mode; empty builds every leg'
         required: false
-        type: boolean
-        default: false
+        type: string
+        default: ''
       upload_to:
         description: 'Existing release tag to upload the assets into instead of creating a release'
         required: false
@@ -27,10 +27,14 @@ env:
 jobs:
   build:
     name: build ${{ matrix.name }}
-    # The macOS arm64 pool keeps refusing jobs outright ("This job was cancelled"
-    # before any step). It is a separate job below so its loss never blocks the
-    # release: sign and release only need these three artifacts.
-    if: ${{ !inputs.only_arm64 }}
+    # The macOS pools keep refusing jobs outright ("The job was not acquired by
+    # Runner of type hosted"). macOS assets are therefore best-effort: sign and
+    # release only need windows + linux, and whatever macOS asset is missing is
+    # built later by a fill run and uploaded into the existing release. The two
+    # macOS legs are separate jobs below (build-macos-x64, build-arm64) so a
+    # congested pool can never block the release; fill mode (fill_assets) skips
+    # this job entirely and builds only the legs the fill asks for.
+    if: ${{ inputs.fill_assets == '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -43,11 +47,6 @@ jobs:
           - name: linux
             os: ubuntu-22.04
             asset: horizon-launcher-linux-x86_64.tar.gz
-            binary: horizon-launcher
-          - name: macos-x64
-            # Build x64 natively on the Intel hosted runner: it queues far faster
-            os: macos-15-intel
-            asset: horizon-launcher-macos-x64.zip
             binary: horizon-launcher
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -71,8 +70,6 @@ jobs:
           echo "HORIZON_LAUNCHER_VERSION=${raw#launcher@}" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -86,17 +83,7 @@ jobs:
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev patchelf
 
       - name: Binary directory
-        run: |
-          dir=target/release
-          [ -z "${{ matrix.target }}" ] || dir="target/${{ matrix.target }}/release"
-          echo "BIN_DIR=$dir" >> "$GITHUB_ENV"
-
-      - name: Metal shaders at run time without the Metal toolchain
-        if: runner.os == 'macOS'
-        run: |
-          if ! xcrun metal --version > /dev/null 2>&1; then
-            echo "LAUNCHER_FEATURES=gpui_platform/runtime_shaders" >> "$GITHUB_ENV"
-          fi
+        run: echo "BIN_DIR=target/release" >> "$GITHUB_ENV"
 
       - name: Tests
         if: runner.os != 'macOS'
@@ -176,7 +163,7 @@ jobs:
       - name: Build
         run: |
           set +e
-          cargo build --release --locked ${LAUNCHER_FEATURES:+--features "$LAUNCHER_FEATURES"} ${{ matrix.target && format('--target {0}', matrix.target) || '' }} 2>&1 | tee build.log
+          cargo build --release --locked ${LAUNCHER_FEATURES:+--features "$LAUNCHER_FEATURES"} 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
@@ -335,11 +322,164 @@ jobs:
           path: launcher/out/*
           retention-days: 3
 
+  build-macos-x64:
+    name: build macos-x64
+    # macos-15-intel, the Intel hosted pool: it queues far faster than the arm
+    # pool but still refuses jobs during congestion. Its artifact is optional
+    # for the release; in fill mode it only runs when the fill asks for it.
+    if: ${{ inputs.fill_assets == '' || contains(inputs.fill_assets, 'horizon-launcher-macos-x64.zip') }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: launcher
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Embed the release version and tag into the build
+        run: |
+          raw="${{ inputs.ref }}"
+          [ -n "$raw" ] || raw="${GITHUB_REF_NAME}"
+          echo "RELEASE_TAG=$raw" >> "$GITHUB_ENV"
+          echo "HORIZON_LAUNCHER_TAG=$raw" >> "$GITHUB_ENV"
+          echo "HORIZON_LAUNCHER_VERSION=${raw#launcher@}" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher
+          shared-key: launcher-macos-x64
+
+      - name: Binary directory
+        run: echo "BIN_DIR=target/release" >> "$GITHUB_ENV"
+
+      - name: Metal shaders at run time without the Metal toolchain
+        run: |
+          if ! xcrun metal --version > /dev/null 2>&1; then
+            echo "LAUNCHER_FEATURES=gpui_platform/runtime_shaders" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        run: |
+          set +e
+          cargo build --release --locked ${LAUNCHER_FEATURES:+--features "$LAUNCHER_FEATURES"} 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g' build.log > build-plain.log
+            {
+              echo "### cargo build failed (exit $status) on macos-x64"
+              echo
+              echo "<details open><summary>Why it does not compile — every rustc error block, with the code it points at</summary>"
+              echo
+              echo '```'
+              awk '/^error/{f=1} f{print} f && /^$/{f=0}' build-plain.log | head -400
+              echo '```'
+              echo '</details>'
+              echo
+              echo "<details><summary>Last 100 lines of the build log</summary>"
+              echo
+              echo '```'
+              tail -100 build-plain.log
+              echo '```'
+              echo '</details>'
+            } >> "$GITHUB_STEP_SUMMARY"
+            awk '/^error/{inb=1; head=$0; loc=""} inb && loc=="" && /--> /{line=$0; sub(/.*--> /,"",line); gsub(/[ \t\r]/,"",line); loc=line} inb && /^$/{if(loc!="") print head "\t" loc; inb=0; loc=""} END{if(inb && loc!="") print head "\t" loc}' build-plain.log | head -10 \
+              | while IFS="$(printf '\t')" read -r head loc; do
+                  path=${loc//\\//}; path=${loc%%:*}; rest=${loc#*:}
+                  ln=${rest%%:*}; col=${rest#*:}; col=${col%%:*}
+                  [ -f "$path" ] || path="launcher/$path"
+                  echo "::error file=$path,line=$ln,col=$col,title=$(printf '%s' "$head" | cut -c1-72)::$(printf '%s' "$head" | cut -c1-200) ($loc)"
+                done || true
+          fi
+          exit "$status"
+
+      - name: Upload the build log (failure diagnostics)
+        if: failure() && hashFiles('launcher/build.log') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log-macos-x64
+          path: launcher/build.log
+          retention-days: 14
+
+      - name: Version check
+        run: |
+          out=$("$BIN_DIR/horizon-launcher" --version)
+          echo "$out"
+          [[ "$out" == "horizon-launcher $HORIZON_LAUNCHER_VERSION" ]] || {
+            echo "::error::expected: horizon-launcher $HORIZON_LAUNCHER_VERSION"
+            exit 1
+          }
+
+      - name: Smoke the offline account flow (add, list, forget)
+        env:
+          # A data folder of the smoke's own: judged on a fresh directory, never on runner state
+          HORIZON_LAUNCHER_HOME: ${{ runner.temp }}/offline-smoke
+        run: |
+          set -e
+          bin="$BIN_DIR/horizon-launcher"
+          # Git Bash on Windows hands `${{ runner.temp }}` over with backslashes.
+          home="${HORIZON_LAUNCHER_HOME//\\//}"
+          rm -rf "$home"
+          mkdir -p "$home"
+          export HORIZON_LAUNCHER_HOME="$home"
+          run() {
+            if ! "$@"; then
+              echo "::error title=offline smoke (macos-x64)::$* failed"
+              exit 1
+            fi
+          }
+          list() { "$bin" --json account list; }
+          expect() {
+            local pattern=$1 label=$2 out
+            if ! out=$(list); then
+              echo "::error title=offline smoke (macos-x64)::account list failed"
+              exit 1
+            fi
+            printf '%s\n' "$out"
+            if ! printf '%s\n' "$out" | grep -qF -- "$pattern"; then
+              echo "::error title=offline smoke (macos-x64)::$label"
+              exit 1
+            fi
+          }
+          run "$bin" account offline __SmokeTest__
+          expect '"name": "__SmokeTest__"' "offline account missing after add"
+          expect '"selected": true' "nothing plays after add"
+          run "$bin" account forget-offline __SmokeTest__
+          if ! out=$(list); then
+            echo "::error title=offline smoke (macos-x64)::account list failed"
+            exit 1
+          fi
+          printf '%s\n' "$out"
+          if printf '%s\n' "$out" | grep -qF '"__SmokeTest__"'; then
+            echo "::error title=offline smoke (macos-x64)::still listed after forget"
+            exit 1
+          fi
+          echo "offline account add + list + forget: OK"
+
+      - name: Package
+        run: |
+          rm -rf dist out && mkdir -p dist out
+          cp "$BIN_DIR/horizon-launcher" dist/
+          (cd dist && zip -q ../out/horizon-launcher-macos-x64.zip horizon-launcher)
+          ls -l out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: horizon-launcher-macos-x64.zip
+          path: launcher/out/*
+          retention-days: 3
+
   build-arm64:
     name: build macos-arm64
     # macos-26 arm64: the macos-15 arm64 hosted pool is chronically congested.
-    # Its artifact is optional for the release unless only_arm64 is set, in
-    # which case the sign job demands it.
+    # Its artifact is optional for the release; in fill mode it only runs when
+    # the fill asks for it.
+    if: ${{ inputs.fill_assets == '' || contains(inputs.fill_assets, 'horizon-launcher-macos-arm64.zip') }}
     runs-on: macos-26
     timeout-minutes: 60
     defaults:
@@ -488,15 +628,16 @@ jobs:
 
   sign:
     name: sign
-    # always(): the arm64 leg's failure or cancel must not stop the release.
+    # always(): the macOS legs' failure or cancel must not stop the release.
     # The required-artifacts check below is what actually gates it.
-    needs: [build, build-arm64]
+    needs: [build, build-macos-x64, build-arm64]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       RELEASE_TAG: ${{ inputs.ref || github.ref_name }}
-      ONLY_ARM64: ${{ inputs.only_arm64 }}
+      FILL_ASSETS: ${{ inputs.fill_assets }}
+      UPLOAD_TO: ${{ inputs.upload_to }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -514,12 +655,18 @@ jobs:
       - name: The builds the release depends on came through
         run: |
           miss=""
-          if [ "$ONLY_ARM64" != "true" ]; then
-            for f in horizon-launcher-windows-x64.zip horizon-launcher-linux-x86_64.tar.gz horizon-launcher-macos-x64.zip; do
+          if [ -n "$UPLOAD_TO" ]; then
+            # Fill mode: exactly the legs the fill was asked for must exist.
+            for f in $FILL_ASSETS; do
               [ -f "dist/$f" ] || miss="$miss $f"
             done
           else
-            [ -f dist/horizon-launcher-macos-arm64.zip ] || miss="$miss horizon-launcher-macos-arm64.zip"
+            # Full mode: windows + linux are the release's floor. Both macOS
+            # legs are best-effort (hosted-pool capacity) and are added to the
+            # release automatically once a runner frees up.
+            for f in horizon-launcher-windows-x64.zip horizon-launcher-linux-x86_64.tar.gz; do
+              [ -f "dist/$f" ] || miss="$miss $f"
+            done
           fi
           if [ -n "$miss" ]; then
             echo "dist contents:"
@@ -566,7 +713,7 @@ jobs:
           retention-days: 3
 
   release:
-    needs: [build, build-arm64, sign]
+    needs: [build, build-macos-x64, build-arm64, sign]
     if: ${{ always() && needs.sign.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -602,10 +749,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           UPLOAD_TO: ${{ inputs.upload_to }}
-          ONLY_ARM64: ${{ inputs.only_arm64 }}
         run: |
+          ver="${RELEASE_TAG#launcher@}"
+          ver="${ver%-offline}"
+          body_file="$(mktemp)"
+          up_body="$(gh release view "launcher@${ver}" -R horizon-rust/horizon --json body -q .body 2>/dev/null \
+            || gh release view "launcher-v${ver}" -R horizon-rust/horizon --json body -q .body 2>/dev/null \
+            || true)"
+          # Same inputs as auto-offline-release.yml's phash: a changed patch set rebuilds instead of skipping
+          phash=$(cat offline/patches/*.patch offline/lang-sync.py offline/lang-overrides.json .github/workflows/launcher-release.yml | sha256sum | cut -c1-8)
+          {
+            echo "Includes offline account support that does not need a Microsoft account. Based on ${ver}"
+            echo "offline-phash:${phash}"
+            if [ ! -f dist/horizon-launcher-macos-arm64.zip ]; then
+              echo ""
+              echo "- The macOS (Apple Silicon) build is missing from this release right now: GitHub's macOS arm64 runners keep refusing to start. It is built and added to this release automatically as soon as a runner frees up. The x64 build below runs on Apple Silicon under Rosetta."
+            fi
+            if [ ! -f dist/horizon-launcher-macos-x64.zip ]; then
+              echo ""
+              echo "- The macOS (Intel) build is missing from this release right now: GitHub's macOS runners keep refusing to start. It is built and added to this release automatically as soon as a runner frees up. Apple Silicon users can run it under Rosetta once it lands."
+            fi
+            echo
+            printf '%s\n' "$up_body"
+          } > "$body_file"
           if [ -n "$UPLOAD_TO" ]; then
-            # Fill mode: add (or refresh) the missing arm64 asset inside the
+            # Fill mode: add (or refresh) the missing assets inside the
             # existing release. SHA256SUMS was signed over the full asset set.
             ok=false
             for attempt in 1 2 3; do
@@ -624,26 +792,11 @@ jobs:
             fi
             echo "release ${RELEASE_TAG} assets after the fill:"
             gh release view "$RELEASE_TAG" --json assets -q '.assets[].name'
+            # Refresh the notes too: a filled release must not keep saying the asset is missing.
+            gh release edit "$RELEASE_TAG" --notes-file "$body_file"
+            rm -f "$body_file"
             exit 0
           fi
-          ver="${RELEASE_TAG#launcher@}"
-          ver="${ver%-offline}"
-          body_file="$(mktemp)"
-          up_body="$(gh release view "launcher@${ver}" -R horizon-rust/horizon --json body -q .body 2>/dev/null \
-            || gh release view "launcher-v${ver}" -R horizon-rust/horizon --json body -q .body 2>/dev/null \
-            || true)"
-          # Same inputs as auto-offline-release.yml's phash: a changed patch set rebuilds instead of skipping
-          phash=$(cat offline/patches/*.patch offline/lang-sync.py offline/lang-overrides.json .github/workflows/launcher-release.yml | sha256sum | cut -c1-8)
-          {
-            echo "Includes offline account support that does not need a Microsoft account. Based on ${ver}"
-            echo "offline-phash:${phash}"
-            if [ "$ONLY_ARM64" != "true" ] && [ ! -f dist/horizon-launcher-macos-arm64.zip ]; then
-              echo ""
-              echo "- The macOS (Apple Silicon) build is missing from this release right now: GitHub's macOS arm64 runners keep refusing to start. It is built and added to this release automatically as soon as a runner frees up. The x64 build below runs on Apple Silicon under Rosetta."
-            fi
-            echo
-            printf '%s\n' "$up_body"
-          } > "$body_file"
           # GitHub sometimes answers 500 ("Internal server error") mid-publish.
           # Retry: delete whatever partial release exists, then create again.
           published=false

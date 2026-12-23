@@ -40,6 +40,7 @@ jobs:
       marker: ${{ steps.pick.outputs.marker }}
       marker_fill: ${{ steps.pick.outputs.marker_fill }}
       fill: ${{ steps.pick.outputs.fill }}
+      fill_assets: ${{ steps.pick.outputs.fill_assets }}
       sha: ${{ steps.pick.outputs.sha }}
       alert: ${{ steps.pick.outputs.alert }}
     steps:
@@ -77,21 +78,28 @@ jobs:
           alert=""
           chosen=""
           fill=""
+          fill_assets=""
           marker_fill=""
           while IFS= read -r version; do
             [ -z "$version" ] && continue
             target="launcher@${version}-offline"
             marker="offline-failed/${version}-${phash}"
             if gh release view "$target" -R "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | grep -qF "offline-phash:${phash}"; then
-              if ! gh release view "$target" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'horizon-launcher-macos-arm64.zip'; then
+              assets=$(gh release view "$target" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null || true)
+              missing=""
+              for a in horizon-launcher-macos-arm64.zip horizon-launcher-macos-x64.zip; do
+                printf '%s\n' "$assets" | grep -qx "$a" || missing="${missing} ${a}"
+              done
+              if [ -n "$missing" ]; then
                 marker_fill="offline-failed-fill/${version}-${phash}"
                 if [ "${RETRY:-}" != true ] && git ls-remote --exit-code --tags origin "refs/tags/${marker_fill}" >/dev/null 2>&1; then
-                  echo "released, but the macOS arm64 asset is missing and the marker tag ${marker_fill} says the arm64 build failed for real; fix it, change the patches/workflows, or run this workflow with retry"
+                  echo "released, but${missing} missing and the marker tag ${marker_fill} says the fill build failed for real; fix it, change the patches/workflows, or run this workflow with retry"
                   break
                 fi
-                echo "released, but the macOS arm64 asset is missing: building only the arm64 leg and uploading it into ${target}"
+                echo "released, but${missing} missing: building only${missing} and uploading into ${target}"
                 chosen="$version"
                 fill="$target"
+                fill_assets="${missing# }"
                 break
               fi
               echo "already released: ${target} with this exact patch set (offline-phash:${phash}); every older upstream version is covered by it"
@@ -183,6 +191,7 @@ jobs:
           done < /tmp/candidates.txt
           echo "alert=${alert}" >> "$GITHUB_OUTPUT"
           echo "fill=${fill}" >> "$GITHUB_OUTPUT"
+          echo "fill_assets=${fill_assets}" >> "$GITHUB_OUTPUT"
           if [ -n "$chosen" ]; then
             echo "marker_fill=offline-failed-fill/${chosen}-${phash}" >> "$GITHUB_OUTPUT"
           fi
@@ -253,7 +262,7 @@ jobs:
     uses: ./.github/workflows/launcher-release.yml
     with:
       ref: ${{ needs.sync.outputs.tag }}
-      only_arm64: ${{ needs.sync.outputs.fill != '' }}
+      fill_assets: ${{ needs.sync.outputs.fill_assets }}
       upload_to: ${{ needs.sync.outputs.fill }}
     secrets: inherit
 
@@ -349,17 +358,17 @@ jobs:
                 gh api -X DELETE "repos/${{ github.repository }}/git/refs/tags/$tag" || true
               done
 
-  watch-arm64:
-    name: watch the arm64 leg
-    # The release itself no longer waits for the arm64 leg, so this job is what
-    # reacts to it: infra cancels are re-dispatched, real failures are marked
+  watch-macos:
+    name: watch the macOS legs
+    # The release itself no longer waits for the macOS legs, so this job is what
+    # reacts to them: infra refusals are re-dispatched, real failures are marked
     # (offline-failed-fill/...) and reported so the fill does not churn forever.
     needs: [sync, build]
     if: ${{ always() && needs.sync.outputs.should_build == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Mark real arm64 failures, re-dispatch infra cancels
+      - name: Mark real macOS failures, re-dispatch infra refusals
         env:
           GH_TOKEN: ${{ github.token }}
           MARKER: ${{ needs.sync.outputs.marker_fill }}
@@ -369,85 +378,89 @@ jobs:
           ATTEMPT: ${{ inputs.fill_attempt || '0' }}
         run: |
           set -euo pipefail
-          row=""
+          legs=""
           for i in 1 2 3 4 5; do
-            row=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --paginate \
-              --jq '.jobs[] | select(.name | test("macos-arm64")) | [(.conclusion // .status), (.steps | length)] | @tsv' 2>/dev/null | tail -1 || true)
-            [ -n "$row" ] && break
+            legs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --paginate \
+              --jq '.jobs[] | select(.name | test("build macos-(arm64|x64)$")) | [.name, (.conclusion // .status), (.steps | length)] | @tsv' 2>/dev/null) || legs=""
+            [ -n "$legs" ] && break
             if [ "$i" -lt 5 ]; then sleep 20; fi
           done
-          if [ -z "$row" ]; then
-            echo "::notice::could not read the arm64 leg's job record; leaving it to the scheduled runs"
+          if [ -z "$legs" ]; then
+            echo "::notice::could not read the macOS legs' job records; leaving it to the scheduled runs"
             exit 0
           fi
-          concl=${row%%$'\t'*}
-          steps=${row##*$'\t'}
-          steps=${steps:-0}
-          echo "arm64 leg: conclusion=${concl:-unknown} steps=${steps}"
-          redispatch() {
+          infra=0
+          real=""
+          filled=""
+          while IFS=$'\t' read -r leg_name concl step_count; do
+            step_count=${step_count:-0}
+            echo "macOS leg ${leg_name}: conclusion=${concl:-unknown} steps=${step_count}"
+            case "$concl" in
+              success)
+                filled="${filled} ${leg_name}"
+                ;;
+              failure|cancelled)
+                if [ "$step_count" -eq 0 ]; then
+                  infra=1
+                else
+                  real="${real} ${leg_name}"
+                fi
+                ;;
+              *)
+                echo "::notice::${leg_name} state '${concl:-unknown}': nothing to do"
+                ;;
+            esac
+          done < <(printf '%s\n' "$legs")
+          if [ -n "$real" ]; then
+            echo "::error::the macOS leg(s)${real} failed after running real steps"
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${MARKER}" -f "sha=${SHA}" >/dev/null || true
+            failed_log=""
+            for attempt in 1 2 3 4; do
+              failed_log="$(gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --log-failed 2>/dev/null | grep -iE 'macos-(arm64|x64)' | tail -120 || true)"
+              [ -n "$failed_log" ] && break
+              sleep 20
+            done
+            {
+              echo "The macOS leg(s)${real} of ${TAG} failed after running real steps."
+              echo
+              echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+              echo
+              if [ -n "$failed_log" ]; then
+                echo "<details open><summary>The macOS legs' failed log (last 120 matching lines)</summary>"
+                echo
+                echo '```'
+                printf '%s\n' "$failed_log"
+                echo '```'
+                echo '</details>'
+                echo
+              fi
+              echo "The missing macOS assets will not be rebuilt until the patches or workflows change, or this workflow runs with retry."
+            } > /tmp/macos-issue.md
+            gh issue create -R "$GITHUB_REPOSITORY" \
+              --title "Offline macOS build failed: ${TAG} (${real## })" \
+              --body-file /tmp/macos-issue.md \
+              >/dev/null 2>&1 || true
+            exit 0
+          fi
+          if [ "$infra" -eq 1 ]; then
             next=$((ATTEMPT + 1))
             if [ "$next" -gt 4 ]; then
-              echo "::notice::arm64 infra retry limit reached after ${ATTEMPT} attempts; the scheduled runs keep trying"
-              return 0
+              echo "::notice::macOS infra retry limit reached after ${ATTEMPT} attempts; the scheduled runs keep trying"
+              exit 0
             fi
-            echo "::notice::the arm64 leg never ran a step: GitHub infra failure. Re-dispatching in 15 minutes (attempt ${next}/4)"
+            echo "::notice::a macOS leg never ran a step: GitHub infra failure (runner capacity). Re-dispatching in 15 minutes (attempt ${next}/4)"
             sleep 900
             gh workflow run auto-offline-release -R "$GITHUB_REPOSITORY" --ref main \
               -f retry=false -f infra_attempt="$ATTEMPT" -f fill_attempt="$next"
-          }
-          case "$concl" in
-            success)
-              if [ -n "$FILL" ]; then
-                echo "::notice::the missing arm64 asset was built and uploaded into ${TAG}: the release is complete"
-              else
-                echo "::notice::macOS arm64 built: the release assets are complete"
-              fi
-              ;;
-            failure)
-              if [ "$steps" -eq 0 ]; then
-                redispatch
-              else
-                echo "::error::the macOS arm64 leg failed after running ${steps} step(s)"
-                gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${MARKER}" -f "sha=${SHA}" >/dev/null || true
-                failed_log=""
-                for attempt in 1 2 3 4; do
-                  failed_log="$(gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --log-failed 2>/dev/null | grep -i 'macos-arm64' | tail -120 || true)"
-                  [ -n "$failed_log" ] && break
-                  sleep 20
-                done
-                {
-                  echo "The macOS (arm64) leg of ${TAG} failed after running real steps."
-                  echo
-                  echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-                  echo
-                  if [ -n "$failed_log" ]; then
-                    echo "<details open><summary>The arm64 leg's failed log (last 120 matching lines)</summary>"
-                    echo
-                    echo '```'
-                    printf '%s\n' "$failed_log"
-                    echo '```'
-                    echo '</details>'
-                    echo
-                  fi
-                  echo "The arm64 asset will not be rebuilt until the patches or workflows change, or this workflow runs with retry."
-                } > /tmp/arm64-issue.md
-                gh issue create -R "$GITHUB_REPOSITORY" \
-                  --title "Offline macOS arm64 build failed: ${TAG}" \
-                  --body-file /tmp/arm64-issue.md \
-                  >/dev/null 2>&1 || true
-              fi
-              ;;
-            cancelled)
-              if [ "$steps" -eq 0 ]; then
-                redispatch
-              else
-                echo "::notice::the arm64 leg was cancelled after ${steps} step(s): probably a manual cancel; not retrying"
-              fi
-              ;;
-            *)
-              echo "::notice::arm64 leg state '${concl:-unknown}': nothing to do"
-              ;;
-          esac
+            exit 0
+          fi
+          if [ -n "$filled" ]; then
+            if [ -n "$FILL" ]; then
+              echo "::notice::${filled## } was built and uploaded into ${TAG}: the release is complete"
+            else
+              echo "::notice::macOS built: the release assets are complete"
+            fi
+          fi
 
   retry-infra:
     name: retry a build GitHub cancelled before it started
