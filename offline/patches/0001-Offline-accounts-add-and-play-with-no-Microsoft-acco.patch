@@ -1,7 +1,8 @@
-From 3eb32fd4704b47af09fbd9957731a51860353186 Mon Sep 17 00:00:00 2001
+From af6498f078f15eecb7d26f5b29487373de14a29a Mon Sep 17 00:00:00 2001
 From: 2ax4 <2ax4@users.noreply.github.com>
 Date: Wed, 11 Nov 2026 02:50:12 +0000
-Subject: [PATCH 01/10] Offline accounts: add and play with no Microsoft account
+Subject: [PATCH 01/10] Offline accounts: add and play with no Microsoft
+ account
 
 ---
  docs/launcher-commands.md              |  35 ++-
@@ -34,7 +35,7 @@ Subject: [PATCH 01/10] Offline accounts: add and play with no Microsoft account
  create mode 100644 launcher/src/skins/tests.rs
 
 diff --git a/docs/launcher-commands.md b/docs/launcher-commands.md
-index 76d95f35ed..3e8b95bf60 100644
+index 76d95f35ed5de1a75878d8a4869216f785869733..3e8b95bf60955a172d06ab44cbd4dcd0c0681d4c 100644
 --- a/docs/launcher-commands.md
 +++ b/docs/launcher-commands.md
 @@ -232,14 +232,45 @@ MCP: `account_sign_out`, needs `confirm: true`.
@@ -86,7 +87,7 @@ index 76d95f35ed..3e8b95bf60 100644
  
  Show the launcher's settings, or set one (the Settings page): selected-version TAG (use this version for the selected Horizon instance), game-architecture auto|x64|arm64, minecraft-dir PATH, server-dir PATH ("default" resets a folder), install-new-versions on|off, prune-old-versions on|off (delete old versions after an install, keeping the ones instances use and the newest few), keep-versions N (how many of the newest to keep; "default" is 2), proxy http://host:port|socks5://host:port ("default" removes it), custom-cert-path PATH|default (a PEM or DER certificate; "default" removes it), while-playing stay|minimize|hide (what the window does while the game runs), language system|en|fr|ru|de|zh|es|uk|pl (the window's language; system follows the computer's), accent violet|blue|teal|green|amber|red|pink|#rrggbb|DEGREES (a named accent, any colour, or any hue), background PATH (a picture behind Home; "default" shows Horizon's landscape), cache-limit-gib N (managed cache limit in GiB: 10, 25 (default), 50, 100; 0 disables automatic cleanup).
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index 5cb7d0f79c..e7e4d086d6 100644
+index 5cb7d0f79ce8ecbd25f1dbd0bafe8a72aeaef15c..e7e4d086d65523d9d6712264be7ff1d805dd2e9f 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
 @@ -6,8 +6,6 @@
@@ -390,7 +391,7 @@ index 5cb7d0f79c..e7e4d086d6 100644
  }
  
 diff --git a/launcher/src/account/tests.rs b/launcher/src/account/tests.rs
-index e952163239..68d40c1a4a 100644
+index e952163239fd6db7a5266465746e1cb705eba73d..68d40c1a4a0c3a9d1cf21bbc995ee2b4a3668f41 100644
 --- a/launcher/src/account/tests.rs
 +++ b/launcher/src/account/tests.rs
 @@ -807,127 +807,44 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
@@ -764,7 +765,7 @@ index e952163239..68d40c1a4a 100644
      assert_eq!(gone.unwrap_err(), "That account isn't signed in.");
      assert_eq!(accounts.selected.as_deref(), Some(UUID));
 diff --git a/launcher/src/backend/developer_play.rs b/launcher/src/backend/developer_play.rs
-index f067aeae48..8ff4147be9 100644
+index f067aeae4825d9250d8df5794c904318c5d0a4cf..8ff4147be9b4f660f4cbaee47f03e527eb3982bf 100644
 --- a/launcher/src/backend/developer_play.rs
 +++ b/launcher/src/backend/developer_play.rs
 @@ -2,7 +2,7 @@
@@ -786,7 +787,7 @@ index f067aeae48..8ff4147be9 100644
      if let Some(error) = game_architecture_launch_error(tag) {
          return Err(error);
 diff --git a/launcher/src/blocks_chrome.rs b/launcher/src/blocks_chrome.rs
-index f7da65626c..fad877645b 100644
+index f7da65626cf8bdeb4ee252199780a07f2ffe038f..fad877645b58f248eecf47ab1b08700dadbcb822 100644
 --- a/launcher/src/blocks_chrome.rs
 +++ b/launcher/src/blocks_chrome.rs
 @@ -27,9 +27,13 @@ impl Launcher {
@@ -806,7 +807,7 @@ index f7da65626c..fad877645b 100644
              Some(uuid) => (self.profile_heads)
                  .draw(Some(&uuid), 28., 0., self.scale, &t)
 diff --git a/launcher/src/blocks_settings.rs b/launcher/src/blocks_settings.rs
-index 029f58a0cc..e41f4c9810 100644
+index 029f58a0cccb137237b1e3f575ec0e034bc4538b..e41f4c9810747c8e5c09819048173eec47845c53 100644
 --- a/launcher/src/blocks_settings.rs
 +++ b/launcher/src/blocks_settings.rs
 @@ -219,6 +219,7 @@ impl Launcher {
@@ -835,7 +836,7 @@ index 029f58a0cc..e41f4c9810 100644
                          }),
                      ),
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index 7d0064b169..f0abaa3be6 100644
+index 7d0064b1696c2b33879b31019aa4f3583790d717..f0abaa3be6237c2d85e303a8eabf2f2002354f77 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
 @@ -141,8 +141,35 @@ enum AccountCmd {
@@ -1069,7 +1070,7 @@ index 7d0064b169..f0abaa3be6 100644
      }
      Ok(())
 diff --git a/launcher/src/developer_play.rs b/launcher/src/developer_play.rs
-index 584135115c..ed0eadcf29 100644
+index 584135115c1baaea5d5c431a93ff255976f17563..ed0eadcf292cba664d874808b6e1f2633d483a24 100644
 --- a/launcher/src/developer_play.rs
 +++ b/launcher/src/developer_play.rs
 @@ -57,7 +57,9 @@ pub(crate) fn command(
@@ -1097,7 +1098,7 @@ index 584135115c..ed0eadcf29 100644
          (Some(work), _) => instances::pack_for_launch(work),
          (None, Some(id)) => instances::for_launch_id(id),
 diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
-index 38f35b4325..d50b8860f9 100644
+index 38f35b4325f5ca6b0067af568449edc0ee57cfa8..d50b8860f942512600096028358065f3bdfae43f 100644
 --- a/launcher/src/frame.rs
 +++ b/launcher/src/frame.rs
 @@ -6,6 +6,7 @@ use super::*;
@@ -1209,7 +1210,7 @@ index 38f35b4325..d50b8860f9 100644
                          })),
                      id,
 diff --git a/launcher/src/home.rs b/launcher/src/home.rs
-index e36f4afc56..643859f240 100644
+index e36f4afc564b6c68a21035d97f54e3c59a3a258c..643859f240b1d39aab3a229ea19366192288be2a 100644
 --- a/launcher/src/home.rs
 +++ b/launcher/src/home.rs
 @@ -313,11 +313,6 @@ impl Launcher {
@@ -1225,7 +1226,7 @@ index e36f4afc56..643859f240 100644
          ) {
              PlayPress::Nothing => play = disabled(play),
 diff --git a/launcher/src/instances.rs b/launcher/src/instances.rs
-index 100e75d3ec..0eb5917e56 100644
+index 100e75d3ec29155fda96b62ab596ad34bcf5198b..0eb5917e5693c0a384d6dd164d522562c45425af 100644
 --- a/launcher/src/instances.rs
 +++ b/launcher/src/instances.rs
 @@ -2281,6 +2281,34 @@ fn follow_player(game_home: &Path, home: &Path) {
@@ -1264,7 +1265,7 @@ index 100e75d3ec..0eb5917e56 100644
  mod switch;
  pub use switch::{switch, unkept, Plays, Unkept};
 diff --git a/launcher/src/launcher_play.rs b/launcher/src/launcher_play.rs
-index cf675f6403..53b2806c26 100644
+index cf675f64030fc3dbe0fc818b3127587847831c66..53b2806c26cee65e8e1e0f059ebfabbcc82f8836 100644
 --- a/launcher/src/launcher_play.rs
 +++ b/launcher/src/launcher_play.rs
 @@ -991,8 +991,15 @@ impl Launcher {
@@ -1285,7 +1286,7 @@ index cf675f6403..53b2806c26 100644
  
      pub(crate) fn begin_auth_job(&mut self, uuid: &str) -> Option<u64> {
 diff --git a/launcher/src/launcher_setup.rs b/launcher/src/launcher_setup.rs
-index 7b982494f5..5c75a6d5ac 100644
+index 7b982494f505caf76dfc46c76f6a14d13eb58d84..5c75a6d5ac5df89a8f2ce09c5f12e1e82dd72ddf 100644
 --- a/launcher/src/launcher_setup.rs
 +++ b/launcher/src/launcher_setup.rs
 @@ -224,6 +224,8 @@ impl Launcher {
@@ -1310,7 +1311,7 @@ index 7b982494f5..5c75a6d5ac 100644
          // Each check reads the keychain (a prompt on macOS): page switches check every account
          // at most once a minute, and an account added meanwhile at once.
 diff --git a/launcher/src/lib.rs b/launcher/src/lib.rs
-index d6d386c005..c0a11e5098 100644
+index d6d386c00514240af12c945dc2a08b2e5ae382a2..c0a11e50986b36cebc276b07097618dfbda622a3 100644
 --- a/launcher/src/lib.rs
 +++ b/launcher/src/lib.rs
 @@ -62,6 +62,7 @@ pub mod servers;
@@ -1322,7 +1323,7 @@ index d6d386c005..c0a11e5098 100644
  pub mod tailscale;
  pub mod telemetry;
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index ea9e5da077..e207e6a6a8 100644
+index ea9e5da07756ddece1a84638894e6928211a457f..e207e6a6a83df5356fa2e34ea1b8219d36d6c172 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
 @@ -105,6 +105,7 @@ mod test_lock;
@@ -1396,7 +1397,7 @@ index ea9e5da077..e207e6a6a8 100644
      fn counts_get_thousands_separators() {
          let shown: Vec<String> = [0, 7, 999, 1000, 12_300, 1_234_500]
 diff --git a/launcher/src/mcp.rs b/launcher/src/mcp.rs
-index 03c7ad24bb..69d9e4a570 100644
+index 03c7ad24bb8cbac1a5ab5071dfff62cd0755fc49..69d9e4a570be386ccfa1b99505cefcd918b5d557 100644
 --- a/launcher/src/mcp.rs
 +++ b/launcher/src/mcp.rs
 @@ -285,7 +285,6 @@ impl Session {
@@ -1408,7 +1409,7 @@ index 03c7ad24bb..69d9e4a570 100644
                      "sign_in": sign_in,
                  }))
 diff --git a/launcher/src/owner_page.rs b/launcher/src/owner_page.rs
-index 9e3ea329a9..8df70b8cfc 100644
+index 9e3ea329a9f96ed90a136b452d4e3973c5c44d86..8df70b8cfcec2417715c82e841a05cf41febbc4f 100644
 --- a/launcher/src/owner_page.rs
 +++ b/launcher/src/owner_page.rs
 @@ -1,16 +1,12 @@
@@ -1515,7 +1516,7 @@ index 9e3ea329a9..8df70b8cfc 100644
          card = match state {
              Shown::Code(uri, user_code) => {
 diff --git a/launcher/src/profile_heads.rs b/launcher/src/profile_heads.rs
-index 554a1f6c56..9442121a57 100644
+index 554a1f6c5699e88e74756ec9d7e7b7a9ab5ab9ae..9442121a57c0c600a951ea3b825f65e8e7928a82 100644
 --- a/launcher/src/profile_heads.rs
 +++ b/launcher/src/profile_heads.rs
 @@ -34,11 +34,59 @@ fn fresh(head: &Head, url: &Option<String>, now: Instant) -> bool {
@@ -1582,7 +1583,7 @@ index 554a1f6c56..9442121a57 100644
              let url = account.skin.as_ref().map(|s| s.0.clone());
              if self
 diff --git a/launcher/src/servers_page.rs b/launcher/src/servers_page.rs
-index 890a94f258..621cd283f3 100644
+index 890a94f258ed8aaefe1acc5e439d4d48f08cde1f..621cd283f3ebbd4244a55135de6e18cdcf03822d 100644
 --- a/launcher/src/servers_page.rs
 +++ b/launcher/src/servers_page.rs
 @@ -77,6 +77,8 @@ pub(super) enum Field {
@@ -1669,7 +1670,7 @@ index 890a94f258..621cd283f3 100644
          }
 diff --git a/launcher/src/skin_page.rs b/launcher/src/skin_page.rs
 new file mode 100644
-index 0000000000..d4bcb8a9e6
+index 0000000000000000000000000000000000000000..fc7cc05832677853573d9d43689c3426458a4a75
 --- /dev/null
 +++ b/launcher/src/skin_page.rs
 @@ -0,0 +1,264 @@
@@ -1826,7 +1827,7 @@ index 0000000000..d4bcb8a9e6
 +                .h(px(h + 24.))
 +                .bg(t.well)
 +                .border_2()
-+                .border_color(t.outline)
++                .border_color(t.rule)
 +                .child(match image {
 +                    Some(i) => gpui::img(i).w(px(w)).h(px(h)).into_any_element(),
 +                    None => text(theme::CAPTION)
@@ -1939,7 +1940,7 @@ index 0000000000..d4bcb8a9e6
 +}
 diff --git a/launcher/src/skins.rs b/launcher/src/skins.rs
 new file mode 100644
-index 0000000000..a70933aa86
+index 0000000000000000000000000000000000000000..a70933aa86677d6aeed079d6fb5a5fe2fe7ef0fd
 --- /dev/null
 +++ b/launcher/src/skins.rs
 @@ -0,0 +1,183 @@
@@ -2128,7 +2129,7 @@ index 0000000000..a70933aa86
 +mod tests;
 diff --git a/launcher/src/skins/tests.rs b/launcher/src/skins/tests.rs
 new file mode 100644
-index 0000000000..69f957b74f
+index 0000000000000000000000000000000000000000..69f957b74f7de6ddd05134fd56bc6b89757016d7
 --- /dev/null
 +++ b/launcher/src/skins/tests.rs
 @@ -0,0 +1,124 @@
@@ -2257,7 +2258,7 @@ index 0000000000..69f957b74f
 +    std::fs::remove_dir_all(&root).unwrap();
 +}
 diff --git a/launcher/src/switch_page.rs b/launcher/src/switch_page.rs
-index 5a56f931ba..ba5e752c6e 100644
+index 5a56f931ba43b9fd5adf4d584eab58353cc58153..ba5e752c6e302c082dd4830681bac592c5a70fc3 100644
 --- a/launcher/src/switch_page.rs
 +++ b/launcher/src/switch_page.rs
 @@ -1,11 +1,13 @@
@@ -2548,7 +2549,7 @@ index 5a56f931ba..ba5e752c6e 100644
  
  #[cfg(test)]
 diff --git a/launcher/tests/owner_gate.rs b/launcher/tests/owner_gate.rs
-index 4450042a60..4d67be7901 100644
+index 4450042a600a8a1fd9dd5264b7c1fa213771c774..4d67be790133284a4bc819071bbdbaf6e2c9ba90 100644
 --- a/launcher/tests/owner_gate.rs
 +++ b/launcher/tests/owner_gate.rs
 @@ -1,25 +1,18 @@
@@ -2687,4 +2688,5 @@ index 4450042a60..4d67be7901 100644
  }
 -- 
 2.47.3
+
 
